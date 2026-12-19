@@ -4,9 +4,20 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import {
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 let env: RulesTestEnvironment;
 
@@ -29,70 +40,114 @@ beforeEach(async () => {
     await setDoc(doc(db, 'users/reseller'), { email: 'r@x.test', role: 'reseller' });
     await setDoc(doc(db, 'users/customer'), { email: 'c@x.test', role: 'customer' });
     await setDoc(doc(db, 'fx/current'), { rate: 3.9336, source: 'twelvedata' });
-    await setDoc(doc(db, 'settings/shop'), { marginPct: 0, rounding: 'cent', fxIntervalMinutes: 2, whatsappNumber: '' });
-    await setDoc(doc(db, 'products/p1'), { name: 'Oud Royal', priceIndividualAed: 420, active: true });
-    await setDoc(doc(db, 'products/p2'), { name: 'Brouillon', priceIndividualAed: 100, active: false });
-    await setDoc(doc(db, 'resellerPrices/p1'), { priceAed: 350, suggestedResaleEur: 119 });
-    await setDoc(doc(db, 'supplierPrices/p1'), { priceAed: 250 });
+    await setDoc(doc(db, 'settings/shop'), { marginPct: 0, fxIntervalMinutes: 2, whatsappNumber: '' });
+    await setDoc(doc(db, 'products/p1'), { name: 'Oud Royal', active: true, retailEur: 135 });
+    await setDoc(doc(db, 'products/p2'), { name: 'Brouillon', active: false });
+    await setDoc(doc(db, 'private/prices'), {
+      byProduct: { p1: { active: true, supplierAed: 250, resellerAed: 350, individualAed: 420, resaleEur: 119 } },
+    });
+    await setDoc(doc(db, 'storefront/public'), { rate: 3.9336, prices: { p1: { priceEur: 107 } } });
+    await setDoc(doc(db, 'storefront/reseller'), { rate: 3.9336, prices: { p1: { priceEur: 89, resaleEur: 119 } } });
   });
 });
 
 const visitor = () => env.unauthenticatedContext().firestore();
 const as = (uid: string) => env.authenticatedContext(uid).firestore();
-const settings = { marginPct: 1.5, rounding: 'euro', fxIntervalMinutes: 1, whatsappNumber: '+971500000000' };
+const settings = { marginPct: 1.5, fxIntervalMinutes: 1, whatsappNumber: '+971500000000' };
 
-describe('taux fx/current', () => {
-  it('est lisible par tous', async () => {
-    await assertSucceeds(getDoc(doc(visitor(), 'fx/current')));
+describe('prix en euros publiés', () => {
+  it('les prix particulier sont lisibles par tous', async () => {
+    await assertSucceeds(getDoc(doc(visitor(), 'storefront/public')));
+    await assertSucceeds(getDoc(doc(as('customer'), 'storefront/public')));
   });
-  it("n'est modifiable par personne depuis le navigateur, pas même l'admin", async () => {
+  it('les prix revendeur sont réservés aux revendeurs', async () => {
+    await assertFails(getDoc(doc(visitor(), 'storefront/reseller')));
+    await assertFails(getDoc(doc(as('customer'), 'storefront/reseller')));
+    await assertSucceeds(getDoc(doc(as('reseller'), 'storefront/reseller')));
+    await assertSucceeds(getDoc(doc(as('admin'), 'storefront/reseller')));
+  });
+  it("ne sont modifiables par personne depuis le navigateur, pas même l'admin", async () => {
+    for (const path of ['storefront/public', 'storefront/reseller']) {
+      await assertFails(setDoc(doc(visitor(), path), { rate: 1 }));
+      await assertFails(setDoc(doc(as('reseller'), path), { rate: 1 }));
+      await assertFails(setDoc(doc(as('admin'), path), { rate: 1 }));
+    }
+  });
+});
+
+describe('prix saisis en AED', () => {
+  it("ne sont lisibles que par l'admin", async () => {
+    await assertFails(getDoc(doc(visitor(), 'private/prices')));
+    await assertFails(getDoc(doc(as('customer'), 'private/prices')));
+    await assertFails(getDoc(doc(as('reseller'), 'private/prices')));
+    await assertFails(getDocs(collection(as('reseller'), 'private')));
+    await assertSucceeds(getDoc(doc(as('admin'), 'private/prices')));
+  });
+  it("ne sont modifiables que par l'admin", async () => {
+    const change = { byProduct: { p1: { individualAed: 430 } } };
+    await assertFails(setDoc(doc(as('reseller'), 'private/prices'), change, { merge: true }));
+    await assertSucceeds(setDoc(doc(as('admin'), 'private/prices'), change, { merge: true }));
+  });
+  it("l'admin ajoute puis retire un produit sans toucher aux prix des autres", async () => {
+    const ref = doc(as('admin'), 'private/prices');
+    const added = { active: true, supplierAed: 100, resellerAed: 150, individualAed: 200, resaleEur: null };
+    await assertSucceeds(setDoc(ref, { byProduct: { p9: added } }, { merge: true }));
+    expect((await getDoc(ref)).data()?.byProduct).toEqual({
+      p1: { active: true, supplierAed: 250, resellerAed: 350, individualAed: 420, resaleEur: 119 },
+      p9: added,
+    });
+    await assertSucceeds(setDoc(ref, { byProduct: { p1: deleteField() } }, { merge: true }));
+    expect((await getDoc(ref)).data()?.byProduct).toEqual({ p9: added });
+  });
+  it('ne peuvent pas être glissés dans une fiche produit publique', async () => {
+    const admin = as('admin');
+    await assertSucceeds(
+      setDoc(doc(admin, 'products/p3'), { brand: 'M', name: 'N', sizeMl: 50, active: true, retailEur: 90 }),
+    );
+    await assertFails(setDoc(doc(admin, 'products/p4'), { name: 'N', active: true, priceIndividualAed: 420 }));
+    await assertFails(updateDoc(doc(admin, 'products/p1'), { supplierAed: 250 }));
+  });
+});
+
+describe('taux et réglages', () => {
+  it("le taux de marché n'est lisible que par l'admin", async () => {
+    await assertFails(getDoc(doc(visitor(), 'fx/current')));
+    await assertFails(getDoc(doc(as('reseller'), 'fx/current')));
+    await assertSucceeds(getDoc(doc(as('admin'), 'fx/current')));
+  });
+  it("le taux n'est modifiable par personne depuis le navigateur, pas même l'admin", async () => {
     await assertFails(setDoc(doc(visitor(), 'fx/current'), { rate: 1 }));
     await assertFails(setDoc(doc(as('reseller'), 'fx/current'), { rate: 1 }));
     await assertFails(setDoc(doc(as('admin'), 'fx/current'), { rate: 1 }));
   });
-});
-
-describe('réglages', () => {
-  it('sont lisibles par tous', async () => {
-    await assertSucceeds(getDoc(doc(visitor(), 'settings/shop')));
-  });
-  it("ne sont modifiables que par l'admin", async () => {
+  it("les réglages (dont la marge de sécurité) ne sont lus et modifiés que par l'admin", async () => {
+    await assertFails(getDoc(doc(visitor(), 'settings/shop')));
+    await assertFails(getDoc(doc(as('reseller'), 'settings/shop')));
+    await assertSucceeds(getDoc(doc(as('admin'), 'settings/shop')));
     await assertFails(setDoc(doc(visitor(), 'settings/shop'), settings));
     await assertFails(setDoc(doc(as('reseller'), 'settings/shop'), settings));
     await assertSucceeds(setDoc(doc(as('admin'), 'settings/shop'), settings));
   });
-  it('refusent les valeurs hors bornes', async () => {
+  it('les réglages refusent les valeurs hors bornes', async () => {
     const admin = as('admin');
     await assertFails(setDoc(doc(admin, 'settings/shop'), { ...settings, marginPct: 25 }));
     await assertFails(setDoc(doc(admin, 'settings/shop'), { ...settings, marginPct: -1 }));
-    await assertFails(setDoc(doc(admin, 'settings/shop'), { ...settings, rounding: 'dollar' }));
     await assertFails(setDoc(doc(admin, 'settings/shop'), { ...settings, fxIntervalMinutes: 3 }));
     await assertFails(setDoc(doc(admin, 'settings/shop'), { ...settings, extra: true }));
   });
 });
 
-describe('prix', () => {
+describe('fiches produits', () => {
   it('le catalogue actif est public, les brouillons non', async () => {
     await assertSucceeds(getDocs(query(collection(visitor(), 'products'), where('active', '==', true))));
     await assertFails(getDoc(doc(visitor(), 'products/p2')));
     await assertSucceeds(getDoc(doc(as('admin'), 'products/p2')));
   });
-  it('le prix revendeur est réservé aux revendeurs', async () => {
-    await assertFails(getDoc(doc(visitor(), 'resellerPrices/p1')));
-    await assertFails(getDoc(doc(as('customer'), 'resellerPrices/p1')));
-    await assertSucceeds(getDocs(collection(as('reseller'), 'resellerPrices')));
-    await assertSucceeds(getDoc(doc(as('admin'), 'resellerPrices/p1')));
-  });
-  it("le prix fournisseur est réservé à l'admin", async () => {
-    await assertFails(getDoc(doc(visitor(), 'supplierPrices/p1')));
-    await assertFails(getDoc(doc(as('reseller'), 'supplierPrices/p1')));
-    await assertSucceeds(getDocs(collection(as('admin'), 'supplierPrices')));
-  });
-  it("seul l'admin écrit les prix", async () => {
-    await assertFails(updateDoc(doc(as('reseller'), 'products/p1'), { priceIndividualAed: 1 }));
-    await assertFails(setDoc(doc(as('reseller'), 'resellerPrices/p1'), { priceAed: 1 }));
-    await assertSucceeds(updateDoc(doc(as('admin'), 'products/p1'), { priceIndividualAed: 430 }));
-    await assertSucceeds(setDoc(doc(as('admin'), 'supplierPrices/p1'), { priceAed: 260 }));
+  it("seul l'admin les écrit et les supprime", async () => {
+    await assertFails(updateDoc(doc(as('reseller'), 'products/p1'), { retailEur: 1 }));
+    await assertFails(deleteDoc(doc(as('reseller'), 'products/p1')));
+    await assertSucceeds(updateDoc(doc(as('admin'), 'products/p1'), { retailEur: 140 }));
+    await assertSucceeds(deleteDoc(doc(as('admin'), 'products/p2')));
   });
 });
 

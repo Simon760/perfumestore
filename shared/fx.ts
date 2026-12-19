@@ -35,12 +35,9 @@ export interface FxRate {
   consecutiveFailures: number;
 }
 
-export type Rounding = 'cent' | 'euro';
-
 export interface ShopSettings {
   /** Marge de sécurité sur le taux, en %. */
   marginPct: number;
-  rounding: Rounding;
   /** Intervalle de mise à jour du taux, en minutes. */
   fxIntervalMinutes: number;
   /** Numéro WhatsApp qui reçoit les commandes, au format international. */
@@ -52,7 +49,6 @@ export const MAX_MARGIN_PCT = 20;
 
 export const DEFAULT_SETTINGS: ShopSettings = {
   marginPct: 0,
-  rounding: 'cent',
   fxIntervalMinutes: 2,
   whatsappNumber: '',
 };
@@ -64,7 +60,6 @@ export function normalizeSettings(raw: unknown): ShopSettings {
   const interval = Number(r.fxIntervalMinutes);
   return {
     marginPct: Number.isFinite(margin) ? Math.min(MAX_MARGIN_PCT, Math.max(0, margin)) : DEFAULT_SETTINGS.marginPct,
-    rounding: r.rounding === 'euro' ? 'euro' : 'cent',
     fxIntervalMinutes: (FX_INTERVAL_CHOICES as readonly number[]).includes(interval)
       ? interval
       : DEFAULT_SETTINGS.fxIntervalMinutes,
@@ -75,8 +70,9 @@ export function normalizeSettings(raw: unknown): ShopSettings {
 /**
  * Taux appliqué aux prix : le taux de marché diminué de la marge de sécurité.
  * Moins d'AED par euro, donc des prix en euros un peu plus hauts, ce qui couvre
- * les frais de conversion.
+ * les frais de conversion. Arrondi à six décimales : le serveur et l'admin
+ * calculent ainsi avec exactement le même nombre.
  */
 export function appliedRate(marketRate: number, marginPct: number): number {
-  return marketRate * (1 - marginPct / 100);
+  return Math.round(marketRate * (1 - marginPct / 100) * 1e6) / 1e6;
 }

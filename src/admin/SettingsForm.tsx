@@ -1,15 +1,8 @@
 import { doc, setDoc } from 'firebase/firestore';
 import { useEffect, useState, type FormEvent } from 'react';
-import {
-  FX_INTERVAL_CHOICES,
-  MAX_MARGIN_PCT,
-  appliedRate,
-  normalizeSettings,
-  type Rounding,
-  type ShopSettings,
-} from '@shared/fx';
+import { FX_INTERVAL_CHOICES, MAX_MARGIN_PCT, appliedRate, normalizeSettings, type ShopSettings } from '@shared/fx';
 import { SETTINGS_DOC_PATH } from '@shared/fxDoc';
-import { aedToEurCents, formatEur } from '@shared/pricing';
+import { aedToEur, formatEur } from '@shared/pricing';
 import { usePricing } from '../data/pricing';
 import { db } from '../firebase';
 import { parseAmount } from './amounts';
@@ -36,8 +29,7 @@ export function SettingsForm() {
   const margin = parseAmount(draft.marginPct);
   const marginValid = margin !== null && margin >= 0 && margin <= MAX_MARGIN_PCT;
   const callsPerDay = Math.round((24 * 60) / draft.fxIntervalMinutes);
-  const example =
-    fx && marginValid ? aedToEurCents(1000, appliedRate(fx.rate, margin), draft.rounding) : null;
+  const example = fx && marginValid ? aedToEur(1000, appliedRate(fx.rate, margin)) : null;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -72,21 +64,6 @@ export function SettingsForm() {
           </span>
         </label>
 
-        <fieldset>
-          <legend>Arrondi des prix en euros</legend>
-          {(['cent', 'euro'] as Rounding[]).map((value) => (
-            <label key={value} className="inline">
-              <input
-                type="radio"
-                name="rounding"
-                checked={draft.rounding === value}
-                onChange={() => change({ rounding: value })}
-              />
-              {value === 'cent' ? 'Au centime' : "À l'euro"}
-            </label>
-          ))}
-        </fieldset>
-
         <label>
           Mise à jour du taux
           <select
@@ -119,7 +96,8 @@ export function SettingsForm() {
         </label>
 
         <p className="muted" data-testid="settings-example">
-          Exemple avec ces réglages : 1 000 AED s'affichent {formatEur(example, draft.rounding === 'euro')}.
+          Exemple avec ces réglages : un prix saisi à 1 000 AED s'affiche {formatEur(example === null ? null : example * 100)}.
+          Les prix sont toujours arrondis à l'euro supérieur.
         </p>
 
         <div className="actions">
@@ -127,7 +105,7 @@ export function SettingsForm() {
             Enregistrer
           </button>
           <span role="status" className={status === 'error' ? 'error' : 'muted'}>
-            {status === 'saved' && 'Enregistré. Les prix du site suivent sous une minute.'}
+            {status === 'saved' && 'Enregistré. Les prix du site suivent sous deux minutes.'}
             {status === 'error' && "L'enregistrement a échoué."}
           </span>
         </div>

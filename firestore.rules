@@ -19,41 +19,48 @@ service cloud.firestore {
       return signedIn() && role() in ['reseller', 'admin'];
     }
 
-    // Taux EUR/AED : tout le monde le lit, seule la tâche serveur l'écrit
+    // Tout ce qui suit est écrit par la tâche serveur seulement
     // (le SDK d'administration ne passe pas par ces règles).
-    match /fx/{document} {
+
+    // Prix en euros de la boutique, déjà convertis. Aucun montant en AED.
+    match /storefront/public {
       allow read: if true;
       allow write: if false;
     }
+    match /storefront/reseller {
+      allow read: if isReseller();
+      allow write: if false;
+    }
 
-    // Réglages : marge de sécurité, arrondi, intervalle, numéro WhatsApp.
+    // Taux EUR/AED de marché et état de sa mise à jour : admin seulement.
+    match /fx/{document} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Prix saisis en AED (fournisseur, revendeur, particulier) : admin seulement.
+    match /private/{document} {
+      allow read, write: if isAdmin();
+    }
+
+    // Réglages : marge de sécurité, intervalle, numéro WhatsApp. Admin seulement.
     match /settings/shop {
-      allow read: if true;
+      allow read: if isAdmin();
       allow write: if isAdmin()
-        && request.resource.data.keys().hasOnly(['marginPct', 'rounding', 'fxIntervalMinutes', 'whatsappNumber'])
+        && request.resource.data.keys().hasOnly(['marginPct', 'fxIntervalMinutes', 'whatsappNumber'])
         && request.resource.data.marginPct is number
         && request.resource.data.marginPct >= 0
         && request.resource.data.marginPct <= 20
-        && request.resource.data.rounding in ['cent', 'euro']
         && request.resource.data.fxIntervalMinutes in [1, 2, 5, 10, 15, 30, 60]
         && request.resource.data.whatsappNumber is string;
     }
 
-    // Fiche produit publique : nom, prix particulier en AED, prix retail officiel en EUR.
+    // Fiche produit publique. La liste des champs est fermée : un prix en AED ne peut pas s'y glisser.
     match /products/{productId} {
       allow read: if resource.data.active == true || isAdmin();
-      allow write: if isAdmin();
-    }
-
-    // Prix revendeur en AED et prix de revente conseillé : revendeurs seulement.
-    match /resellerPrices/{productId} {
-      allow read: if isReseller();
-      allow write: if isAdmin();
-    }
-
-    // Prix fournisseur en AED : admin seulement.
-    match /supplierPrices/{productId} {
-      allow read, write: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['brand', 'name', 'sizeMl', 'active', 'retailEur']);
+      allow delete: if isAdmin();
     }
 
     // Comptes : chacun lit le sien et le crée comme simple client ; seul l'admin change un rôle.

@@ -1,25 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, appliedRate, normalizeSettings } from './fx';
-import { aedToEurCents, formatAed, formatEur, formatPct, formatRate, margin, ownerFigures, priceCart } from './pricing';
+import { aedToEur, formatEur, formatPct, formatRate, margin, ownerFigures, priceCart } from './pricing';
 
-describe('aedToEurCents', () => {
-  it('convertit au centime', () => {
-    expect(aedToEurCents(393.36, 3.9336)).toBe(10000);
-    expect(aedToEurCents(350, 3.9336)).toBe(8898); // 88,977…
-    expect(aedToEurCents(100, 3)).toBe(3333);
+describe('aedToEur', () => {
+  it("arrondit toujours à l'euro supérieur", () => {
+    expect(aedToEur(350, 3.9336)).toBe(89); // 88,98
+    expect(aedToEur(348, 3.9336)).toBe(89); // 88,47 : au plus proche, ce serait 88
+    expect(aedToEur(420, 3.9336)).toBe(107); // 106,77
+    expect(aedToEur(100, 3)).toBe(34); // 33,33
+    expect(aedToEur(393.37, 3.9336)).toBe(101); // 100,0025
   });
-  it("arrondit à l'euro le plus proche", () => {
-    expect(aedToEurCents(350, 3.9336, 'euro')).toBe(8900);
-    expect(aedToEurCents(348, 3.9336, 'euro')).toBe(8800); // 88,47
-    expect(aedToEurCents(100, 8, 'euro')).toBe(1300); // 12,5 arrondi vers le haut
+  it('laisse tel quel un montant déjà rond', () => {
+    expect(aedToEur(393.36, 3.9336)).toBe(100);
+    expect(aedToEur(400, 4)).toBe(100);
+    expect(aedToEur(0.3, 0.1)).toBe(3); // 0,3 / 0,1 vaut 2,9999999999999996 en nombres flottants
+    expect(aedToEur(0, 3.9336)).toBe(0);
   });
-  it('rend null sans taux exploitable', () => {
-    expect(aedToEurCents(100, 0)).toBeNull();
-    expect(aedToEurCents(100, NaN)).toBeNull();
-    expect(aedToEurCents(NaN, 3.9)).toBeNull();
+  it('rend null sans taux ou sans montant exploitable', () => {
+    expect(aedToEur(100, 0)).toBeNull();
+    expect(aedToEur(100, NaN)).toBeNull();
+    expect(aedToEur(NaN, 3.9)).toBeNull();
+    expect(aedToEur(-5, 3.9)).toBeNull();
   });
   it('suit le taux : un euro plus fort baisse le prix en euros', () => {
-    expect(aedToEurCents(400, 4)!).toBeLessThan(aedToEurCents(400, 3.9)!);
+    expect(aedToEur(400, 4.05)!).toBeLessThan(aedToEur(400, 3.9)!);
   });
 });
 
@@ -28,41 +32,38 @@ describe('appliedRate', () => {
     expect(appliedRate(3.9336, 0)).toBe(3.9336);
   });
   it('une marge de sécurité renchérit le prix en euros', () => {
-    const market = aedToEurCents(1000, 3.9336)!;
-    const withMargin = aedToEurCents(1000, appliedRate(3.9336, 2))!;
-    expect(withMargin).toBeGreaterThan(market);
-    expect(withMargin).toBe(25941); // 1000 / (3,9336 × 0,98)
+    expect(appliedRate(3.9336, 2)).toBe(3.854928);
+    expect(aedToEur(1000, 3.9336)).toBe(255); // 254,22
+    expect(aedToEur(1000, appliedRate(3.9336, 2))).toBe(260); // 259,41
   });
 });
 
 describe('normalizeSettings', () => {
   it('donne les valeurs par défaut sur un document vide', () => {
     expect(normalizeSettings(undefined)).toEqual(DEFAULT_SETTINGS);
-    expect(DEFAULT_SETTINGS).toMatchObject({ marginPct: 0, rounding: 'cent', fxIntervalMinutes: 2 });
+    expect(DEFAULT_SETTINGS).toEqual({ marginPct: 0, fxIntervalMinutes: 2, whatsappNumber: '' });
   });
   it('borne les valeurs hors limites', () => {
-    const s = normalizeSettings({ marginPct: 80, rounding: 'x', fxIntervalMinutes: 3, whatsappNumber: 5 });
-    expect(s).toEqual({ marginPct: 20, rounding: 'cent', fxIntervalMinutes: 2, whatsappNumber: '' });
+    const s = normalizeSettings({ marginPct: 80, fxIntervalMinutes: 3, whatsappNumber: 5 });
+    expect(s).toEqual({ marginPct: 20, fxIntervalMinutes: 2, whatsappNumber: '' });
     expect(normalizeSettings({ marginPct: -1 }).marginPct).toBe(0);
   });
   it('garde les valeurs valides', () => {
-    const s = { marginPct: 1.5, rounding: 'euro', fxIntervalMinutes: 1, whatsappNumber: '+971500000000' };
+    const s = { marginPct: 1.5, fxIntervalMinutes: 1, whatsappNumber: '+971500000000' };
     expect(normalizeSettings(s)).toEqual(s);
   });
 });
 
 describe('mise en forme', () => {
   const plain = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ');
-  it('écrit les euros à la française', () => {
+  it('écrit les euros à la française, sans décimales pour un montant rond', () => {
+    expect(plain(formatEur(8900))).toBe('89 €');
+    expect(plain(formatEur(123400))).toBe('1 234 €');
     expect(plain(formatEur(123450))).toBe('1 234,50 €');
-    expect(plain(formatEur(8900))).toBe('89,00 €');
-    expect(plain(formatEur(8900, true))).toBe('89 €');
-    expect(plain(formatEur(8990, true))).toBe('89,90 €');
-    expect(plain(formatEur(-1250))).toBe('−12,50 €');
+    expect(plain(formatEur(-1200))).toBe('−12 €');
     expect(formatEur(null)).toBe('—');
   });
-  it('écrit les AED, le taux et les pourcentages', () => {
-    expect(plain(formatAed(1250))).toBe('1 250,00 AED');
+  it('écrit le taux et les pourcentages', () => {
     expect(formatRate(3.93361)).toBe('3,9336');
     expect(plain(formatPct(0.2347))).toBe('23,5 %');
   });
@@ -77,59 +78,56 @@ describe('margin', () => {
 
 describe('priceCart', () => {
   const items = [
-    { id: 'a', name: 'Oud Royal 100 ml', qty: 2, unitAed: 350, resaleEur: 119 },
-    { id: 'b', name: 'Fleur de Minuit 50 ml', qty: 1, unitAed: 210, resaleEur: 75 },
+    { id: 'a', name: 'Oud Royal 100 ml', qty: 2, unitCents: 8900, resaleCents: 11900 },
+    { id: 'b', name: 'Fleur de Minuit 50 ml', qty: 1, unitCents: 5400, resaleCents: 7500 },
   ];
   it('le total est la somme des prix unitaires affichés', () => {
-    const cart = priceCart(items, 3.9336, 'cent');
-    expect(cart.lines.map((l) => l.unitCents)).toEqual([8898, 5339]);
-    expect(cart.lines.map((l) => l.totalCents)).toEqual([17796, 5339]);
-    expect(cart.totalCents).toBe(23135);
+    const cart = priceCart(items);
+    expect(cart.lines.map((l) => l.totalCents)).toEqual([17800, 5400]);
+    expect(cart.totalCents).toBe(23200);
   });
   it('donne la marge du revendeur sur la revente conseillée', () => {
-    const cart = priceCart(items, 3.9336, 'cent');
+    const cart = priceCart(items);
     expect(cart.resaleTotalCents).toBe(31300);
-    expect(cart.marginTotalCents).toBe(31300 - 23135);
-    expect(cart.lines[0].marginCents).toBe((11900 - 8898) * 2);
-    expect(cart.marginRatio).toBeCloseTo((31300 - 23135) / 31300, 10);
+    expect(cart.marginTotalCents).toBe(8100);
+    expect(cart.lines[0].marginCents).toBe((11900 - 8900) * 2);
+    expect(cart.marginRatio).toBeCloseTo(8100 / 31300, 10);
   });
-  it('se recalcule quand le taux change', () => {
-    const before = priceCart(items, 3.9336, 'cent');
-    const after = priceCart(items, 4.05, 'cent');
-    expect(after.totalCents).toBeLessThan(before.totalCents);
-    expect(after.marginTotalCents!).toBeGreaterThan(before.marginTotalCents!);
-  });
-  it("sans prix de revente (particulier), pas de marge", () => {
-    const cart = priceCart([{ id: 'a', name: 'x', qty: 1, unitAed: 420 }], 3.9336, 'euro');
+  it('sans prix de revente (particulier), pas de marge', () => {
+    const cart = priceCart([{ id: 'a', name: 'x', qty: 1, unitCents: 10700 }]);
     expect(cart.totalCents).toBe(10700);
     expect(cart.marginTotalCents).toBeNull();
     expect(cart.resaleTotalCents).toBeNull();
   });
+  it('ignore une ligne sans prix publié', () => {
+    const cart = priceCart([...items, { id: 'c', name: 'Sans prix', qty: 3, unitCents: null }]);
+    expect(cart.lines.map((l) => l.id)).toEqual(['a', 'b']);
+    expect(cart.totalCents).toBe(23200);
+  });
 });
 
 describe('ownerFigures', () => {
-  it('donne la marge en AED et en EUR, cohérente avec les prix affichés', () => {
-    const f = ownerFigures(350, 250, 3.9336, 'cent');
-    expect(f).toEqual({
-      priceEurCents: 8898,
-      costEurCents: 6356, // 250 / 3,9336 = 63,555…
-      marginAed: 100,
-      marginEurCents: 8898 - 6356,
-      marginRatio: 100 / 350,
+  it('donne tout en euros entiers, la marge étant la différence des montants affichés', () => {
+    expect(ownerFigures(350, 250, 3.9336)).toEqual({
+      priceEurCents: 8900, // 88,98 → 89
+      costEurCents: 6400, // 63,56 → 64
+      marginEurCents: 2500,
+      marginRatio: 2500 / 8900,
     });
   });
-  it("suit l'arrondi à l'euro du site pour le prix de vente", () => {
-    const f = ownerFigures(350, 250, 3.9336, 'euro');
+  it('suit le taux', () => {
+    const f = ownerFigures(350, 250, 4.05);
+    expect([f.priceEurCents, f.costEurCents, f.marginEurCents]).toEqual([8700, 6200, 2500]);
+  });
+  it('reste vide sans taux ou si un prix manque', () => {
+    expect(ownerFigures(350, 250, null)).toEqual({
+      priceEurCents: null,
+      costEurCents: null,
+      marginEurCents: null,
+      marginRatio: null,
+    });
+    const f = ownerFigures(350, null, 3.9336);
     expect(f.priceEurCents).toBe(8900);
-    expect(f.marginEurCents).toBe(8900 - 6356);
-  });
-  it('garde la marge en AED même sans taux', () => {
-    const f = ownerFigures(350, 250, null, 'cent');
-    expect(f.marginAed).toBe(100);
-    expect(f.priceEurCents).toBeNull();
     expect(f.marginEurCents).toBeNull();
-  });
-  it('reste vide si un prix manque', () => {
-    expect(ownerFigures(350, null, 3.9336, 'cent').marginAed).toBeNull();
   });
 });

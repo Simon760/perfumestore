@@ -403,21 +403,6 @@ input[aria-invalid='true'] {
   border-color: var(--danger);
 }
 
-fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  display: grid;
-  gap: 0.3rem;
-}
-
-legend {
-  padding: 0;
-  margin-bottom: 0.3rem;
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
 .error,
 .negative {
   color: var(--danger);
@@ -523,18 +508,9 @@ legend {
   color: var(--muted);
 }
 
-.admin-prices .aed,
-.admin-prices .eur {
-  display: block;
-}
-
-.admin-prices .eur {
-  font-size: 0.82rem;
-  color: var(--muted);
-}
-
-.admin-prices .negative .eur {
-  color: var(--danger);
+.admin-prices td .muted {
+  margin-left: 0.3rem;
+  font-size: 0.85rem;
 }
 
 tr.inactive th,

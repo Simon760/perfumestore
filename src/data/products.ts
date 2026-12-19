@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteField,
   doc,
   getDocs,
   onSnapshot,
@@ -8,40 +9,40 @@ import {
   writeBatch,
   type DocumentData,
 } from 'firebase/firestore';
+import { PRICE_BOOK_FIELD, PRICE_BOOK_PATH, priceBookFromDoc, type PriceBook, type PriceEntry } from '@shared/storefront';
 import { db } from '../firebase';
 
+/** Fiche publique d'un produit. Son prix en euros vient de la liste publiée par le serveur. */
 export interface Product {
   id: string;
   brand: string;
   name: string;
   sizeMl: number | null;
   active: boolean;
-  /** Prix particulier, saisi en AED. */
-  priceIndividualAed: number;
   /** Prix retail officiel, en EUR. */
   retailEur: number | null;
-  /** Prix revendeur, saisi en AED. Présent pour les revendeurs et l'admin. */
-  priceResellerAed: number | null;
-  /** Prix de revente conseillé, en EUR. Présent pour les revendeurs et l'admin. */
-  suggestedResaleEur: number | null;
-  /** Prix fournisseur, saisi en AED. Présent pour l'admin seulement. */
-  priceSupplierAed: number | null;
+}
+
+/** Vue de l'admin : la fiche et les prix saisis. */
+export interface AdminProduct extends Product {
+  /** Saisis en AED. */
+  supplierAed: number | null;
+  resellerAed: number | null;
+  individualAed: number | null;
+  /** Prix de revente conseillé, en EUR. */
+  resaleEur: number | null;
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-function fromDocs(id: string, pub: DocumentData, reseller?: DocumentData, supplier?: DocumentData): Product {
+function fromDoc(id: string, data: DocumentData): Product {
   return {
     id,
-    brand: String(pub.brand ?? ''),
-    name: String(pub.name ?? ''),
-    sizeMl: num(pub.sizeMl),
-    active: pub.active !== false,
-    priceIndividualAed: num(pub.priceIndividualAed) ?? 0,
-    retailEur: num(pub.retailEur),
-    priceResellerAed: num(reseller?.priceAed),
-    suggestedResaleEur: num(reseller?.suggestedResaleEur),
-    priceSupplierAed: num(supplier?.priceAed),
+    brand: String(data.brand ?? ''),
+    name: String(data.name ?? ''),
+    sizeMl: num(data.sizeMl),
+    active: data.active !== false,
+    retailEur: num(data.retailEur),
   };
 }
 
@@ -52,61 +53,81 @@ export function productLabel(p: Pick<Product, 'brand' | 'name' | 'sizeMl'>): str
   return [p.brand, p.name, p.sizeMl ? `${p.sizeMl} ml` : ''].filter(Boolean).join(' ');
 }
 
-/** Catalogue de la boutique. Les prix revendeur ne sont demandés que pour un revendeur. */
-export async function loadCatalogue(withResellerPrices: boolean): Promise<Product[]> {
-  const [products, reseller] = await Promise.all([
-    getDocs(query(collection(db, 'products'), where('active', '==', true))),
-    withResellerPrices ? getDocs(collection(db, 'resellerPrices')) : null,
-  ]);
-  const resellerById = new Map(reseller?.docs.map((d) => [d.id, d.data()]));
-  return products.docs.map((d) => fromDocs(d.id, d.data(), resellerById.get(d.id))).sort(byName);
+/** Fiches visibles de la boutique. */
+export async function loadCatalogue(): Promise<Product[]> {
+  const snap = await getDocs(query(collection(db, 'products'), where('active', '==', true)));
+  return snap.docs.map((d) => fromDoc(d.id, d.data())).sort(byName);
 }
 
-/** Admin : tous les produits avec leurs trois prix, en direct. */
-export function watchAdminProducts(onChange: (products: Product[]) => void, onError: (e: Error) => void) {
-  const parts: [Map<string, DocumentData> | null, Map<string, DocumentData> | null, Map<string, DocumentData> | null] =
-    [null, null, null];
+/** Admin : tous les produits avec leurs prix saisis, en direct. */
+export function watchAdminProducts(onChange: (products: AdminProduct[]) => void, onError: (e: Error) => void) {
+  let cards: Product[] | null = null;
+  let book: PriceBook | null = null;
   const emit = () => {
-    const [pub, reseller, supplier] = parts;
-    if (!pub || !reseller || !supplier) return;
-    onChange([...pub].map(([id, data]) => fromDocs(id, data, reseller.get(id), supplier.get(id))).sort(byName));
+    if (!cards || !book) return;
+    const prices = book;
+    onChange(
+      cards.map((card) => {
+        const entry = prices[card.id];
+        return {
+          ...card,
+          supplierAed: entry?.supplierAed ?? null,
+          resellerAed: entry?.resellerAed ?? null,
+          individualAed: entry?.individualAed ?? null,
+          resaleEur: entry?.resaleEur ?? null,
+        };
+      }),
+    );
   };
-  const stops = (['products', 'resellerPrices', 'supplierPrices'] as const).map((name, i) =>
-    onSnapshot(
-      collection(db, name),
-      (snap) => {
-        parts[i] = new Map(snap.docs.map((d) => [d.id, d.data()]));
-        emit();
-      },
-      onError,
-    ),
+  const stopCards = onSnapshot(
+    collection(db, 'products'),
+    (snap) => {
+      cards = snap.docs.map((d) => fromDoc(d.id, d.data())).sort(byName);
+      emit();
+    },
+    onError,
   );
-  return () => stops.forEach((stop) => stop());
+  const stopPrices = onSnapshot(
+    doc(db, PRICE_BOOK_PATH),
+    (snap) => {
+      book = priceBookFromDoc(snap.data());
+      emit();
+    },
+    onError,
+  );
+  return () => {
+    stopCards();
+    stopPrices();
+  };
 }
 
-export type ProductDraft = Omit<Product, 'id'> & { id?: string };
+export type ProductDraft = Omit<AdminProduct, 'id'> & { id?: string };
 
+/** Enregistre la fiche publique et, à part, les prix saisis que seul l'admin peut lire. */
 export async function saveProduct(draft: ProductDraft): Promise<void> {
   const ref = draft.id ? doc(db, 'products', draft.id) : doc(collection(db, 'products'));
+  const entry: PriceEntry = {
+    active: draft.active,
+    supplierAed: draft.supplierAed,
+    resellerAed: draft.resellerAed,
+    individualAed: draft.individualAed,
+    resaleEur: draft.resaleEur,
+  };
   const batch = writeBatch(db);
   batch.set(ref, {
     brand: draft.brand.trim(),
     name: draft.name.trim(),
     sizeMl: draft.sizeMl,
     active: draft.active,
-    priceIndividualAed: draft.priceIndividualAed,
     retailEur: draft.retailEur,
   });
-  batch.set(doc(db, 'resellerPrices', ref.id), {
-    priceAed: draft.priceResellerAed,
-    suggestedResaleEur: draft.suggestedResaleEur,
-  });
-  batch.set(doc(db, 'supplierPrices', ref.id), { priceAed: draft.priceSupplierAed });
+  batch.set(doc(db, PRICE_BOOK_PATH), { [PRICE_BOOK_FIELD]: { [ref.id]: entry } }, { merge: true });
   await batch.commit();
 }
 
 export async function deleteProduct(id: string): Promise<void> {
   const batch = writeBatch(db);
-  for (const name of ['products', 'resellerPrices', 'supplierPrices']) batch.delete(doc(db, name, id));
+  batch.delete(doc(db, 'products', id));
+  batch.set(doc(db, PRICE_BOOK_PATH), { [PRICE_BOOK_FIELD]: { [id]: deleteField() } }, { merge: true });
   await batch.commit();
 }

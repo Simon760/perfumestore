@@ -12,6 +12,7 @@
     "test:rules": "firebase emulators:exec --only firestore --project demo-perfumestore \"vitest run --config vitest.rules.config.ts\"",
     "emulators": "npm --prefix functions run bundle && firebase emulators:start --project demo-perfumestore --only auth,firestore,functions,pubsub",
     "seed": "node scripts/seed-emulator.mjs",
+    "tick": "node scripts/tick-emulator.mjs",
     "deploy": "npm run build && firebase deploy",
     "fx:check": "npm --prefix functions run fx:check"
   },

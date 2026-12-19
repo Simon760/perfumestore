@@ -3,7 +3,7 @@ import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { AuthProvider } from './data/auth';
 import { CartProvider } from './data/cart';
-import { PricingProvider } from './data/pricing';
+import { StorefrontProvider } from './data/storefront';
 import Catalogue from './pages/Catalogue';
 import Connexion from './pages/Connexion';
 import Panier from './pages/Panier';
@@ -11,10 +11,10 @@ import Panier from './pages/Panier';
 const Admin = lazy(() => import('./pages/Admin'));
 
 function Shell() {
-  // L'admin suit le taux en direct ; la boutique le relit toutes les 60 secondes.
-  const live = useLocation().pathname.startsWith('/admin');
+  // La boutique relit ses prix toutes les 60 secondes ; l'admin a ses propres données, en direct.
+  const inAdmin = useLocation().pathname.startsWith('/admin');
   return (
-    <PricingProvider live={live}>
+    <StorefrontProvider paused={inAdmin}>
       <Layout>
         <Suspense fallback={<p aria-busy="true">Chargement…</p>}>
           <Routes>
@@ -26,7 +26,7 @@ function Shell() {
           </Routes>
         </Suspense>
       </Layout>
-    </PricingProvider>
+    </StorefrontProvider>
   );
 }
 

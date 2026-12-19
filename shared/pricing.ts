@@ -1,14 +1,14 @@
 /**
  * Conversion des prix saisis en AED vers l'euro, marges et panier.
+ * Un prix converti est toujours arrondi à l'euro supérieur.
  * Tous les montants en euros sont manipulés en centimes entiers.
  */
-import type { Rounding } from './fx';
 
-/** Prix en centimes d'euro d'un montant en AED ; null si le calcul est impossible. */
-export function aedToEurCents(aed: number, rate: number, rounding: Rounding = 'cent'): number | null {
-  if (!Number.isFinite(aed) || !Number.isFinite(rate) || rate <= 0) return null;
-  const eur = aed / rate;
-  return rounding === 'euro' ? Math.round(eur + 1e-9) * 100 : Math.round(eur * 100 + 1e-7);
+/** Prix en euros entiers d'un montant en AED, à l'euro supérieur ; null si le calcul est impossible. */
+export function aedToEur(aed: number, rate: number): number | null {
+  if (!Number.isFinite(aed) || aed < 0 || !Number.isFinite(rate) || rate <= 0) return null;
+  // Le millionième d'euro absorbe le bruit des nombres flottants : 393,36 / 3,9336 vaut 100, pas 101.
+  return Math.ceil(Math.round((aed / rate) * 1e6) / 1e6);
 }
 
 export function eurToCents(eur: number): number {
@@ -22,24 +22,14 @@ function group(n: number): string {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, THIN);
 }
 
-function formatAmount(hundredths: number, whole: boolean): string {
-  const sign = hundredths < 0 ? '−' : '';
-  const abs = Math.abs(Math.round(hundredths));
-  const units = Math.floor(abs / 100);
-  const rest = abs % 100;
-  const decimals = whole && rest === 0 ? '' : ',' + String(rest).padStart(2, '0');
-  return sign + group(units) + decimals;
-}
-
-/** « 1 234,50 € ». Avec `whole`, un montant rond s'écrit sans décimales : « 1 234 € ». */
-export function formatEur(cents: number | null, whole = false): string {
+/** « 1 234 € » pour un montant rond, « 1 234,50 € » sinon. */
+export function formatEur(cents: number | null): string {
   if (cents === null || !Number.isFinite(cents)) return '—';
-  return formatAmount(cents, whole) + NBSP + '€';
-}
-
-export function formatAed(aed: number | null): string {
-  if (aed === null || !Number.isFinite(aed)) return '—';
-  return formatAmount(Math.round(aed * 100), false) + NBSP + 'AED';
+  const sign = cents < 0 ? '−' : '';
+  const abs = Math.abs(Math.round(cents));
+  const rest = abs % 100;
+  const decimals = rest === 0 ? '' : ',' + String(rest).padStart(2, '0');
+  return sign + group(Math.floor(abs / 100)) + decimals + NBSP + '€';
 }
 
 /** Taux à quatre décimales : « 3,9336 ». */
@@ -68,16 +58,18 @@ export interface CartItemInput {
   id: string;
   name: string;
   qty: number;
-  /** Prix unitaire en AED du client (revendeur ou particulier). */
-  unitAed: number;
-  /** Prix de revente conseillé en EUR, pour les revendeurs. */
-  resaleEur?: number | null;
+  /** Prix unitaire du client en centimes d'euro ; null si le produit n'a pas de prix publié. */
+  unitCents: number | null;
+  /** Prix de revente conseillé en centimes, pour les revendeurs. */
+  resaleCents?: number | null;
 }
 
-export interface PricedLine extends CartItemInput {
+export interface PricedLine {
+  id: string;
+  name: string;
+  qty: number;
   unitCents: number;
   totalCents: number;
-  resaleUnitCents: number | null;
   /** Marge du revendeur sur la ligne : revente conseillée moins prix d'achat. */
   marginCents: number | null;
 }
@@ -90,28 +82,25 @@ export interface PricedCart {
   marginRatio: number | null;
 }
 
-/** Chiffre un panier au taux donné. Une ligne dont le prix est incalculable est ignorée. */
-export function priceCart(items: CartItemInput[], rate: number, rounding: Rounding): PricedCart {
+/** Chiffre un panier. Une ligne sans prix publié est ignorée. */
+export function priceCart(items: CartItemInput[]): PricedCart {
   const lines: PricedLine[] = [];
   let totalCents = 0;
   let resaleTotal = 0;
-  let allHaveResale = items.length > 0;
+  let allHaveResale = true;
   for (const item of items) {
-    const unitCents = aedToEurCents(item.unitAed, rate, rounding);
-    if (unitCents === null || item.qty <= 0) continue;
-    const lineTotal = unitCents * item.qty;
-    const resaleUnitCents =
-      item.resaleEur != null && Number.isFinite(item.resaleEur) && item.resaleEur > 0
-        ? eurToCents(item.resaleEur)
-        : null;
-    if (resaleUnitCents === null) allHaveResale = false;
-    else resaleTotal += resaleUnitCents * item.qty;
+    if (item.unitCents === null || item.qty <= 0) continue;
+    const lineTotal = item.unitCents * item.qty;
+    const resale = item.resaleCents != null && item.resaleCents > 0 ? item.resaleCents : null;
+    if (resale === null) allHaveResale = false;
+    else resaleTotal += resale * item.qty;
     lines.push({
-      ...item,
-      unitCents,
+      id: item.id,
+      name: item.name,
+      qty: item.qty,
+      unitCents: item.unitCents,
       totalCents: lineTotal,
-      resaleUnitCents,
-      marginCents: resaleUnitCents === null ? null : (resaleUnitCents - unitCents) * item.qty,
+      marginCents: resale === null ? null : (resale - item.unitCents) * item.qty,
     });
     totalCents += lineTotal;
   }
@@ -127,34 +116,24 @@ export function priceCart(items: CartItemInput[], rate: number, rounding: Roundi
 }
 
 export interface OwnerFigures {
-  /** Prix de vente en euros, tel que le client le voit (arrondi du site). */
+  /** Prix de vente en euros, tel que le client le voit. */
   priceEurCents: number | null;
-  /** Prix fournisseur en euros, au centime. */
+  /** Prix fournisseur en euros. */
   costEurCents: number | null;
-  /** Marge en AED : prix de vente saisi moins prix fournisseur saisi. */
-  marginAed: number | null;
-  /** Marge en euros : prix de vente affiché moins prix fournisseur converti. */
+  /** Marge en euros : prix de vente affiché moins prix fournisseur affiché. */
   marginEurCents: number | null;
-  /** Part de la marge dans le prix de vente, calculée sur les AED saisis. */
+  /** Part de la marge dans le prix de vente. */
   marginRatio: number | null;
 }
 
-/** Chiffres d'un prix de vente (revendeur ou particulier) dans l'admin. */
-export function ownerFigures(
-  priceAed: number | null,
-  costAed: number | null,
-  rate: number | null,
-  rounding: Rounding,
-): OwnerFigures {
-  const convert = (aed: number | null, r: Rounding) => (aed === null || rate === null ? null : aedToEurCents(aed, rate, r));
-  const priceEurCents = convert(priceAed, rounding);
-  const costEurCents = convert(costAed, 'cent');
-  const m = priceAed !== null && costAed !== null ? margin(priceAed, costAed) : null;
-  return {
-    priceEurCents,
-    costEurCents,
-    marginAed: m ? Math.round(m.amount * 100) / 100 : null,
-    marginEurCents: priceEurCents !== null && costEurCents !== null ? priceEurCents - costEurCents : null,
-    marginRatio: m?.ratio ?? null,
+/** Chiffres en euros d'un prix de vente (revendeur ou particulier) dans l'admin. */
+export function ownerFigures(priceAed: number | null, costAed: number | null, rate: number | null): OwnerFigures {
+  const convert = (aed: number | null) => {
+    const eur = aed === null || rate === null ? null : aedToEur(aed, rate);
+    return eur === null ? null : eur * 100;
   };
+  const priceEurCents = convert(priceAed);
+  const costEurCents = convert(costAed);
+  const m = priceEurCents !== null && costEurCents !== null ? margin(priceEurCents, costEurCents) : null;
+  return { priceEurCents, costEurCents, marginEurCents: m?.amount ?? null, marginRatio: m?.ratio ?? null };
 }

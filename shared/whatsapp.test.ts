@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { appliedRate } from './fx';
 import { priceCart } from './pricing';
 import { formatFullTimestamp, rateMention } from './time';
 import { buildOrderMessage, whatsappUrl } from './whatsapp';
@@ -31,19 +30,13 @@ describe('formatFullTimestamp', () => {
 });
 
 describe('buildOrderMessage', () => {
-  const rate = appliedRate(3.9336, 0);
-  const cart = priceCart(
-    [
-      { id: 'a', name: 'Oud Royal 100 ml', qty: 2, unitAed: 350 },
-      { id: 'b', name: 'Fleur de Minuit 50 ml', qty: 1, unitAed: 210 },
-    ],
-    rate,
-    'cent',
-  );
+  const cart = priceCart([
+    { id: 'a', name: 'Oud Royal 100 ml', qty: 2, unitCents: 8900 },
+    { id: 'b', name: 'Fleur de Minuit 50 ml', qty: 1, unitCents: 5400 },
+  ]);
   const message = buildOrderMessage({
     cart,
-    rounding: 'cent',
-    rate,
+    rate: 3.9336,
     asOfMs: asOf,
     buyer: 'reseller',
     buyerName: 'Boutique Lina',
@@ -55,10 +48,10 @@ describe('buildOrderMessage', () => {
       [
         'Bonjour, je souhaite passer commande (revendeur, Boutique Lina).',
         '',
-        '• 2 × Oud Royal 100 ml : 2 × 88,98 € = 177,96 €',
-        '• 1 × Fleur de Minuit 50 ml : 53,39 €',
+        '• 2 × Oud Royal 100 ml : 2 × 89 € = 178 €',
+        '• 1 × Fleur de Minuit 50 ml : 54 €',
         '',
-        'Total : 231,35 €',
+        'Total : 232 €',
         '',
         'Taux EUR/AED utilisé : 3,9336, relevé le 16/12/2026 à 14:32 (UTC+1).',
         'Prix indicatifs, confirmés à la commande.',

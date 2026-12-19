@@ -4,6 +4,7 @@ import { ProductsAdmin } from '../admin/ProductsAdmin';
 import { RateBar } from '../admin/RateBar';
 import { SettingsForm } from '../admin/SettingsForm';
 import { useAuth } from '../data/auth';
+import { AdminPricingProvider } from '../data/pricing';
 
 export default function Admin() {
   const { user, role, loading } = useAuth();
@@ -11,12 +12,14 @@ export default function Admin() {
   if (!user) return <Navigate to="/connexion" replace />;
   if (role !== 'admin') return <p role="alert">Cette page est réservée à l'administrateur.</p>;
   return (
-    <div className="admin">
-      <RateBar />
-      <h1>Admin</h1>
-      <ProductsAdmin />
-      <SettingsForm />
-      <Accounts />
-    </div>
+    <AdminPricingProvider>
+      <div className="admin">
+        <RateBar />
+        <h1>Admin</h1>
+        <ProductsAdmin />
+        <SettingsForm />
+        <Accounts />
+      </div>
+    </AdminPricingProvider>
   );
 }

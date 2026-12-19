@@ -1,15 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import {
-  eurToCents,
-  formatAed,
-  formatEur,
-  formatPct,
-  formatRate,
-  ownerFigures,
-  type OwnerFigures,
-} from '@shared/pricing';
+import { eurToCents, formatEur, formatPct, formatRate, ownerFigures, type OwnerFigures } from '@shared/pricing';
 import { usePricing } from '../data/pricing';
-import { deleteProduct, productLabel, saveProduct, watchAdminProducts, type Product } from '../data/products';
+import { deleteProduct, productLabel, saveProduct, watchAdminProducts, type AdminProduct } from '../data/products';
 import { amountText, parseAmount } from './amounts';
 
 interface Draft {
@@ -37,27 +29,26 @@ const EMPTY: Draft = {
   resaleEur: '',
 };
 
-function toDraft(p: Product): Draft {
+function toDraft(p: AdminProduct): Draft {
   return {
     id: p.id,
     brand: p.brand,
     name: p.name,
     sizeMl: amountText(p.sizeMl),
     active: p.active,
-    supplierAed: amountText(p.priceSupplierAed),
-    resellerAed: amountText(p.priceResellerAed),
-    individualAed: amountText(p.priceIndividualAed),
+    supplierAed: amountText(p.supplierAed),
+    resellerAed: amountText(p.resellerAed),
+    individualAed: amountText(p.individualAed),
     retailEur: amountText(p.retailEur),
-    resaleEur: amountText(p.suggestedResaleEur),
+    resaleEur: amountText(p.resaleEur),
   };
 }
 
 export function ProductsAdmin() {
-  const { rate, settings } = usePricing();
-  const [products, setProducts] = useState<Product[] | null>(null);
+  const { rate } = usePricing();
+  const [products, setProducts] = useState<AdminProduct[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const whole = settings.rounding === 'euro';
 
   useEffect(() => watchAdminProducts(setProducts, () => setLoadError(true)), []);
 
@@ -77,8 +68,8 @@ export function ProductsAdmin() {
           <div className="table-wrap">
             <table className="admin-prices">
               <caption>
-                Prix saisis en AED, équivalent en euros au taux appliqué
-                {rate !== null ? ` (${formatRate(rate)})` : ''}, en direct.
+                Tous les montants sont en euros, au taux appliqué
+                {rate !== null ? ` (${formatRate(rate)})` : ''}, arrondis à l'euro supérieur, en direct.
               </caption>
               <thead>
                 <tr>
@@ -95,23 +86,21 @@ export function ProductsAdmin() {
               </thead>
               <tbody>
                 {products.map((p) => {
-                  const reseller = ownerFigures(p.priceResellerAed, p.priceSupplierAed, rate, settings.rounding);
-                  const individual = ownerFigures(p.priceIndividualAed, p.priceSupplierAed, rate, settings.rounding);
+                  const reseller = ownerFigures(p.resellerAed, p.supplierAed, rate);
+                  const individual = ownerFigures(p.individualAed, p.supplierAed, rate);
                   return (
                     <tr key={p.id} data-testid="admin-row" className={p.active ? undefined : 'inactive'}>
                       <th scope="row">
                         {productLabel(p)}
                         {!p.active && <span className="muted"> · masqué</span>}
                       </th>
-                      <Money aed={p.priceSupplierAed} eurCents={individual.costEurCents} />
-                      <Money aed={p.priceResellerAed} eurCents={reseller.priceEurCents} whole={whole} />
+                      <td className="num">{formatEur(individual.costEurCents)}</td>
+                      <td className="num">{formatEur(reseller.priceEurCents)}</td>
                       <MarginCell figures={reseller} />
-                      <Money aed={p.priceIndividualAed} eurCents={individual.priceEurCents} whole={whole} />
+                      <td className="num">{formatEur(individual.priceEurCents)}</td>
                       <MarginCell figures={individual} />
                       <td className="num">{p.retailEur === null ? '—' : formatEur(eurToCents(p.retailEur))}</td>
-                      <td className="num">
-                        {p.suggestedResaleEur === null ? '—' : formatEur(eurToCents(p.suggestedResaleEur))}
-                      </td>
+                      <td className="num">{p.resaleEur === null ? '—' : formatEur(eurToCents(p.resaleEur))}</td>
                       <td>
                         <button type="button" className="link" onClick={() => setDraft(toDraft(p))}>
                           Modifier
@@ -125,7 +114,8 @@ export function ProductsAdmin() {
           </div>
           <p className="muted">
             Marge = prix de vente − prix fournisseur. Le pourcentage est la part de la marge dans le prix de vente.
-            Les prix de vente en euros sont ceux que voit le client, arrondi compris.
+            Les prix de vente sont ceux que voit le client. Les montants en AED ne servent qu'à la saisie : ouvrez
+            « Modifier » pour les retrouver. Une modification apparaît sur le site sous deux minutes.
           </p>
         </>
       )}
@@ -133,40 +123,27 @@ export function ProductsAdmin() {
   );
 }
 
-function Money({ aed, eurCents, whole = false }: { aed: number | null; eurCents: number | null; whole?: boolean }) {
-  return (
-    <td className="num">
-      <span className="aed">{formatAed(aed)}</span>
-      <span className="eur">≈ {formatEur(eurCents, whole)}</span>
-    </td>
-  );
-}
-
 function MarginCell({ figures }: { figures: OwnerFigures }) {
-  const negative = figures.marginAed !== null && figures.marginAed < 0;
+  const negative = figures.marginEurCents !== null && figures.marginEurCents < 0;
   return (
     <td className={`num${negative ? ' negative' : ''}`}>
-      <span className="aed">{formatAed(figures.marginAed)}</span>
-      <span className="eur">
-        ≈ {formatEur(figures.marginEurCents)} · {formatPct(figures.marginRatio)}
-      </span>
+      {formatEur(figures.marginEurCents)} <span className="muted">{formatPct(figures.marginRatio)}</span>
     </td>
   );
 }
 
 function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void }) {
-  const { rate, settings } = usePricing();
+  const { rate } = usePricing();
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const whole = settings.rounding === 'euro';
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
   const supplier = parseAmount(draft.supplierAed);
   const resellerPrice = parseAmount(draft.resellerAed);
   const individualPrice = parseAmount(draft.individualAed);
-  const reseller = ownerFigures(resellerPrice, supplier, rate, settings.rounding);
-  const individual = ownerFigures(individualPrice, supplier, rate, settings.rounding);
+  const reseller = ownerFigures(resellerPrice, supplier, rate);
+  const individual = ownerFigures(individualPrice, supplier, rate);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -188,11 +165,11 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
         name: draft.name,
         sizeMl: parseAmount(draft.sizeMl),
         active: draft.active,
-        priceSupplierAed: supplier,
-        priceResellerAed: resellerPrice,
-        priceIndividualAed: individualPrice,
+        supplierAed: supplier,
+        resellerAed: resellerPrice,
+        individualAed: individualPrice,
         retailEur: parseAmount(draft.retailEur),
-        suggestedResaleEur: parseAmount(draft.resaleEur),
+        resaleEur: parseAmount(draft.resaleEur),
       });
       onClose();
     } catch {
@@ -213,11 +190,11 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
     }
   };
 
-  const aedField = (label: string, key: 'supplierAed' | 'resellerAed' | 'individualAed', eurCents: number | null, w = false) => (
+  const aedField = (label: string, key: 'supplierAed' | 'resellerAed' | 'individualAed', eurCents: number | null) => (
     <label>
-      {label} (AED)
+      {label}, saisi en AED
       <input inputMode="decimal" value={draft[key]} onChange={(e) => set({ [key]: e.target.value })} required />
-      <span className="muted" data-testid={`preview-${key}`}>≈ {formatEur(eurCents, w)}</span>
+      <span className="muted" data-testid={`preview-${key}`}>soit {formatEur(eurCents)}</span>
     </label>
   );
 
@@ -239,8 +216,8 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
       </div>
       <div className="fields">
         {aedField('Prix fournisseur', 'supplierAed', individual.costEurCents)}
-        {aedField('Prix revendeur', 'resellerAed', reseller.priceEurCents, whole)}
-        {aedField('Prix particulier', 'individualAed', individual.priceEurCents, whole)}
+        {aedField('Prix revendeur', 'resellerAed', reseller.priceEurCents)}
+        {aedField('Prix particulier', 'individualAed', individual.priceEurCents)}
       </div>
       <div className="fields">
         <label>
@@ -257,9 +234,8 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
         </label>
       </div>
       <p className="muted" data-testid="form-margins">
-        Marge revendeur : {formatAed(reseller.marginAed)} ≈ {formatEur(reseller.marginEurCents)} (
-        {formatPct(reseller.marginRatio)}) · Marge particulier : {formatAed(individual.marginAed)} ≈{' '}
-        {formatEur(individual.marginEurCents)} ({formatPct(individual.marginRatio)})
+        Marge revendeur : {formatEur(reseller.marginEurCents)} ({formatPct(reseller.marginRatio)}) · Marge
+        particulier : {formatEur(individual.marginEurCents)} ({formatPct(individual.marginRatio)})
       </p>
       {error && <p role="alert" className="error">{error}</p>}
       <div className="actions">

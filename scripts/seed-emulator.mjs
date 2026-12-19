@@ -6,6 +6,7 @@ process.env.FIREBASE_AUTH_EMULATOR_HOST ??= '127.0.0.1:9099';
 const { initializeApp } = await import('firebase-admin/app');
 const { getAuth } = await import('firebase-admin/auth');
 const { getFirestore, Timestamp } = await import('firebase-admin/firestore');
+const { tick } = await import('./tick-emulator.mjs');
 
 initializeApp({ projectId: 'demo-perfumestore' });
 const auth = getAuth();
@@ -25,7 +26,6 @@ for (const account of accounts) {
 
 await db.doc('settings/shop').set({
   marginPct: 0,
-  rounding: 'cent',
   fxIntervalMinutes: 2,
   whatsappNumber: '+971500000000',
 });
@@ -37,13 +37,16 @@ const products = [
   ['cedre-blanc-100', 'Atelier Sillage', 'Cèdre Blanc', 100, 190, 265, 320, 105, 92],
   ['ambre-dore-75', 'Atelier Sillage', 'Ambre Doré', 75, 310, 430, 520, 170, 149],
 ];
-for (const [id, brand, name, sizeMl, supplier, reseller, individual, retailEur, resaleEur] of products) {
-  await db.doc(`products/${id}`).set({ brand, name, sizeMl, active: true, priceIndividualAed: individual, retailEur });
-  await db.doc(`resellerPrices/${id}`).set({ priceAed: reseller, suggestedResaleEur: resaleEur });
-  await db.doc(`supplierPrices/${id}`).set({ priceAed: supplier });
+const byProduct = {};
+for (const [id, brand, name, sizeMl, supplierAed, resellerAed, individualAed, retailEur, resaleEur] of products) {
+  // Fiche publique : aucun montant en AED.
+  await db.doc(`products/${id}`).set({ brand, name, sizeMl, active: true, retailEur });
+  byProduct[id] = { active: true, supplierAed, resellerAed, individualAed, resaleEur };
 }
+// Prix saisis : un seul document, lisible par l'admin seulement.
+await db.doc('private/prices').set({ byProduct });
 
-// Un taux de départ, pour voir des prix sans attendre la tâche planifiée.
+// Un taux de départ, pour voir des prix sans appeler de service de taux.
 if (!process.argv.includes('--no-rate')) {
   const now = Timestamp.now();
   await db.doc('fx/current').set({
@@ -62,3 +65,5 @@ if (!process.argv.includes('--no-rate')) {
 }
 
 console.log(`Données de démonstration en place. Comptes : ${accounts.map((a) => a.email).join(', ')} (mot de passe ${PASSWORD}).`);
+// La boutique ne lit que les prix publiés par la tâche serveur : on la fait tourner une fois.
+await tick();
