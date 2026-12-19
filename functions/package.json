@@ -3,12 +3,12 @@
   "private": true,
   "main": "lib/index.js",
   "engines": {
-    "node": "22"
+    "node": "24"
   },
   "scripts": {
-    "bundle": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=cjs --packages=external --outfile=lib/index.js --log-level=warning",
+    "bundle": "esbuild src/index.ts --bundle --platform=node --target=node24 --format=cjs --packages=external --outfile=lib/index.js --log-level=warning",
     "typecheck": "tsc --noEmit",
-    "fx:check": "esbuild src/check.ts --bundle --platform=node --target=node22 --format=cjs --packages=external --outfile=lib/check.js --log-level=warning && node lib/check.js"
+    "fx:check": "esbuild src/check.ts --bundle --platform=node --target=node24 --format=cjs --packages=external --outfile=lib/check.js --log-level=warning && node lib/check.js"
   },
   "dependencies": {
     "firebase-admin": "^14.7.0",

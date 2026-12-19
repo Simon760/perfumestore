@@ -111,8 +111,9 @@ allumée en permanence en semaine ; il faudra l'adapter si vous retenez ce choix
 
 ## Mise en route
 
-Il faut un projet Firebase avec Firestore, Authentication (e-mail et mot de
-passe) et Hosting. Les tâches planifiées demandent le plan Blaze (paiement à
+Il faut Node 22.12 ou plus récent (24 conseillé : c'est la version sur laquelle
+tourne la tâche serveur) et un projet Firebase avec Firestore, Authentication
+(e-mail et mot de passe) et Hosting. Les tâches planifiées demandent le plan Blaze (paiement à
 l'usage) ; une exécution par minute reste dans les volumes gratuits annoncés par
 Firebase, à vérifier sur leur page de tarifs.
 
