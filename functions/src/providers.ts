@@ -92,10 +92,24 @@ export async function fetchTwelveData(
   return { rate, asOfMs: Math.min(quoted, nowMs), source: 'twelvedata', eurUsd: null };
 }
 
+/** Instant UTC d'une heure pleine à Paris, à une date donnée (AAAA-MM-JJ). */
+function parisHourToUtcMs(date: string, hour: number): number {
+  const guess = Date.parse(`${date}T${String(hour).padStart(2, '0')}:00:00Z`);
+  if (!Number.isFinite(guess)) return NaN;
+  const parisHour = Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', hour: 'numeric', hourCycle: 'h23' })
+      .formatToParts(guess)
+      .find((part) => part.type === 'hour')?.value,
+  );
+  return guess - (parisHour - hour) * 3_600_000;
+}
+
 /**
- * Secours : EUR/USD de Frankfurter (taux de référence des banques centrales,
- * un par jour ouvré, sans clé), multiplié par 3,6725.
- * Essaie l'API v2 ({ date, rate }) puis l'ancienne v1 ({ date, rates: { USD } }).
+ * Secours : taux de référence EUR/USD de la Banque centrale européenne, lu chez
+ * Frankfurter (sans clé), multiplié par 3,6725. Un taux par jour ouvré, publié
+ * vers 16 h, heure de Paris.
+ * Réponse de l'API v2 : { date, base, quote, rate }. En erreur : { status, message }.
+ * L'ancienne API v1 ({ date, rates: { USD } }) sert de deuxième essai.
  */
 export async function fetchFrankfurterPeg(
   get: HttpGet,
@@ -103,7 +117,7 @@ export async function fetchFrankfurterPeg(
   baseUrl = FRANKFURTER_URL,
 ): Promise<Quote> {
   const errors: string[] = [];
-  for (const path of ['/v2/rate/EUR/USD', '/v1/latest?base=EUR&symbols=USD']) {
+  for (const path of ['/v2/rate/EUR/USD?providers=ecb', '/v1/latest?base=EUR&symbols=USD']) {
     let result: HttpResult;
     try {
       result = await get(baseUrl + path);
@@ -122,8 +136,7 @@ export async function fetchFrankfurterPeg(
       errors.push(`EUR/USD incohérent (${eurUsd})`);
       continue;
     }
-    // Le taux de référence du jour est publié vers 16 h, heure d'Europe centrale.
-    const published = typeof b.date === 'string' ? Date.parse(`${b.date}T15:00:00Z`) : NaN;
+    const published = typeof b.date === 'string' ? parisHourToUtcMs(b.date, 16) : NaN;
     return {
       rate: Math.round(rate * 1e6) / 1e6,
       asOfMs: Number.isFinite(published) ? Math.min(published, nowMs) : nowMs,

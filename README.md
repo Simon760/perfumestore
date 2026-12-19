@@ -40,11 +40,11 @@ Le navigateur ne fait que lire ce document. La clé de l'API n'existe que dans
 Secret Manager.
 
 1. **Twelve Data**, paire EUR/AED (`/exchange_rate`, 1 crédit par appel).
-2. **Secours** si Twelve Data ne répond pas : EUR/USD de
-   [Frankfurter](https://frankfurter.dev/) (taux de référence des banques
-   centrales, sans clé) × 3,6725, l'AED étant arrimé au dollar. C'est un taux
-   publié une fois par jour ouvré, donc moins frais ; il n'est réinterrogé
-   qu'une fois par demi-heure.
+2. **Secours** si Twelve Data ne répond pas : taux de référence EUR/USD de la
+   Banque centrale européenne, lu chez [Frankfurter](https://frankfurter.dev/)
+   (sans clé), × 3,6725, l'AED étant arrimé au dollar. C'est un taux publié une
+   fois par jour ouvré, vers 16 h à Paris, donc moins frais ; il n'est
+   réinterrogé qu'une fois par demi-heure.
 3. **Si tout échoue**, le dernier taux connu reste en place avec son heure, et
    l'erreur s'affiche dans l'admin. Une nouvelle tentative part à la minute
    suivante.

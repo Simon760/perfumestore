@@ -9,7 +9,7 @@ export type FxSourceId = 'twelvedata' | 'frankfurter-peg';
 
 export const FX_SOURCE_LABELS: Record<FxSourceId, string> = {
   twelvedata: 'Twelve Data',
-  'frankfurter-peg': 'Frankfurter (EUR/USD × 3,6725)',
+  'frankfurter-peg': 'taux de référence BCE (EUR/USD × 3,6725)',
 };
 
 /** Les sources qui ne publient qu'un taux de référence par jour ouvré. */

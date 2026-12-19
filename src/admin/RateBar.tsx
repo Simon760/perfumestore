@@ -63,7 +63,7 @@ export function RateBar() {
       {onFallback && (
         <p className="note" data-testid="fallback-note">
           Taux de secours : EUR/USD {fx.derivedFromEurUsd ? number(fx.derivedFromEurUsd) : ''} ×{' '}
-          {number(AED_PER_USD_PEG)}, une référence publiée une fois par jour ouvré.
+          {number(AED_PER_USD_PEG)}, le taux de référence de la BCE, publié une fois par jour ouvré.
           {fx.primaryError ? ` Twelve Data n'a pas servi : ${fx.primaryError.replace(/\.$/, '')}.` : ''}
         </p>
       )}
