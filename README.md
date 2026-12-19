@@ -83,6 +83,14 @@ fois par heure et l'admin affiche « Marché fermé », sans alerte. Même chose
 
 ### Côté boutique
 
+- Chaque montant porte son libellé. Sur une fiche : « Notre prix » ou « Votre
+  prix revendeur » au-dessus du prix, le prix boutique officiel en repère et,
+  pour un revendeur, un encadré « Revente conseillée » / « Votre marge ».
+- Le panier liste les parfums avec le prix à l'unité, la quantité (boutons − et
+  + ou saisie directe) et le total de la ligne. Le récapitulatif donne le total,
+  la marge du revendeur, le bouton WhatsApp et la phrase « Prix indicatifs,
+  confirmés à la commande. » Sur téléphone, tout s'empile sans défilement
+  horizontal.
 - Catalogue et panier portent la mention « Prix indexés sur le taux EUR/AED, mis
   à jour à HH:MM » (avec le jour si le taux date d'un autre jour). Un clic
   l'explique en deux phrases et cite la source du taux.
@@ -97,11 +105,14 @@ fois par heure et l'admin affiche « Marché fermé », sans alerte. Même chose
 
 ### Côté admin
 
-Bandeau toujours visible : taux du marché, taux appliqué, source, heure, état.
-Tableau des produits, tout en euros et en direct : prix fournisseur, prix
-revendeur, prix particulier, marges en euros et en pourcentage du prix de vente.
-Le formulaire d'un produit prend les trois prix en AED et montre leur équivalent
-en euros pendant la saisie. Réglages : marge de sécurité, intervalle de mise à
+Bandeau toujours visible : taux du marché et taux appliqué (« 1 € = … AED »),
+heure et source du relevé, état. Tableau des produits, tout en euros et en
+direct, en trois familles de colonnes : achat (coût fournisseur), vente aux
+revendeurs et vente aux particuliers (prix et marge, en euros et en pourcentage
+du prix de vente), repères fixés en euros. Sur téléphone, chaque produit devient
+une fiche avec les mêmes montants et leurs libellés. Le formulaire d'un produit
+prend les trois prix en AED et montre à côté de chacun son équivalent en euros,
+ainsi que les deux marges, pendant la saisie. Réglages : marge de sécurité, intervalle de mise à
 jour, numéro WhatsApp.
 
 Une modification de prix ou de réglage se voit tout de suite dans l'admin ; elle

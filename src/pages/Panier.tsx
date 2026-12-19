@@ -2,6 +2,7 @@ import { eurToCents, formatEur, formatPct, priceCart, type CartItemInput } from 
 import { ORDER_DISCLAIMER, buildOrderMessage, whatsappUrl } from '@shared/whatsapp';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { QtyStepper } from '../components/QtyStepper';
 import { RateMention } from '../components/RateMention';
 import { useAuth } from '../data/auth';
 import { useCart } from '../data/cart';
@@ -10,31 +11,31 @@ import { useStorefront } from '../data/storefront';
 import { useCatalogue } from '../data/useCatalogue';
 
 export default function Panier() {
-  const { products } = useCatalogue();
+  const { products, failed } = useCatalogue();
   const { quantities, setQty, clear } = useCart();
   const { storefront, ready, isReseller } = useStorefront();
   const { name } = useAuth();
 
+  const chosen = useMemo(() => (products ?? []).filter((p) => quantities[p.id] > 0), [products, quantities]);
   // Recalculé dès que le serveur publie de nouveaux prix : nouveau taux, prix ou marge de sécurité.
   const items = useMemo<CartItemInput[]>(
     () =>
-      (products ?? [])
-        .filter((p) => quantities[p.id] > 0)
-        .map((p) => {
-          const entry = storefront?.prices[p.id];
-          return {
-            id: p.id,
-            name: productLabel(p),
-            qty: quantities[p.id],
-            unitCents: entry ? entry.priceEur * 100 : null,
-            resaleCents: entry?.resaleEur ? eurToCents(entry.resaleEur) : null,
-          };
-        }),
-    [products, quantities, storefront],
+      chosen.map((p) => {
+        const entry = storefront?.prices[p.id];
+        return {
+          id: p.id,
+          name: productLabel(p),
+          qty: quantities[p.id],
+          unitCents: entry ? entry.priceEur * 100 : null,
+          resaleCents: entry?.resaleEur ? eurToCents(entry.resaleEur) : null,
+        };
+      }),
+    [chosen, quantities, storefront],
   );
   const cart = useMemo(() => (storefront ? priceCart(items) : null), [items, storefront]);
 
-  if (Object.keys(quantities).length === 0) {
+  // Vide aussi quand les parfums choisis ne sont plus au catalogue.
+  if (Object.keys(quantities).length === 0 || (products && chosen.length === 0)) {
     return (
       <>
         <h1>Panier</h1>
@@ -42,6 +43,19 @@ export default function Panier() {
         <p>
           <Link to="/">Voir le catalogue</Link>
         </p>
+      </>
+    );
+  }
+  // Tant que le catalogue et les prix ne sont pas lus, rien n'est affiché à moitié.
+  if (!products || !ready) {
+    return (
+      <>
+        <h1>Panier</h1>
+        {failed ? (
+          <p role="alert">Le panier n'a pas pu être chargé. Rechargez la page dans un instant.</p>
+        ) : (
+          <p aria-busy="true" className="muted">Chargement de votre panier…</p>
+        )}
       </>
     );
   }
@@ -56,97 +70,120 @@ export default function Panier() {
           buyerName: name,
         })
       : null;
+  const units = cart?.lines.reduce((sum, line) => sum + line.qty, 0) ?? 0;
 
   return (
     <>
-      <h1>Panier</h1>
-      <RateMention />
-      {ready && !storefront && <p role="alert">Le total ne peut pas être calculé pour le moment. Réessayez dans un instant.</p>}
-      <div className="table-wrap">
-        <table className="cart">
-          <thead>
-            <tr>
-              <th scope="col">Parfum</th>
-              <th scope="col">Quantité</th>
-              <th scope="col" className="num">Prix unitaire</th>
-              <th scope="col" className="num">Total</th>
-              {isReseller && <th scope="col" className="num">Votre marge</th>}
-              <th scope="col"><span className="sr-only">Retirer</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => {
-              const line = cart?.lines.find((l) => l.id === item.id);
-              return (
-                <tr key={item.id} data-testid="cart-line">
-                  <th scope="row">{item.name}</th>
-                  <td>
-                    <input
-                      type="number"
-                      min={1}
-                      max={999}
-                      value={item.qty}
-                      aria-label={`Quantité de ${item.name}`}
-                      onChange={(e) => setQty(item.id, Math.max(1, Number(e.target.value) || 1))}
-                    />
-                  </td>
-                  <td className="num">{formatEur(line?.unitCents ?? null)}</td>
-                  <td className="num" data-testid="line-total">{formatEur(line?.totalCents ?? null)}</td>
-                  {isReseller && <td className="num">{formatEur(line?.marginCents ?? null)}</td>}
-                  <td>
-                    <button type="button" className="link" onClick={() => setQty(item.id, 0)}>
-                      Retirer
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className="page-head">
+        <h1>Panier</h1>
+        {isReseller && <p className="tag">Tarifs revendeur</p>}
       </div>
+      {!storefront && <p role="alert">Le total ne peut pas être calculé pour le moment. Réessayez dans un instant.</p>}
 
-      <dl className="totals">
-        <dt>Total</dt>
-        <dd className="price" data-testid="cart-total">{formatEur(cart?.totalCents ?? null)}</dd>
-        {isReseller && cart?.resaleTotalCents != null && (
-          <>
-            <dt>Revente conseillée</dt>
-            <dd>{formatEur(cart.resaleTotalCents)}</dd>
-            <dt>Votre marge</dt>
-            <dd data-testid="cart-margin">
-              {formatEur(cart.marginTotalCents)} <span className="muted">({formatPct(cart.marginRatio)})</span>
-            </dd>
-          </>
-        )}
-      </dl>
+      <div className="cart-layout">
+        <ul className="cart-lines">
+          {chosen.map((product) => {
+            const label = productLabel(product);
+            const line = cart?.lines.find((l) => l.id === product.id);
+            return (
+              <li key={product.id} className="cart-line" data-testid="cart-line">
+                <div className="cart-line-name">
+                  <p className="card-brand">{product.brand}</p>
+                  <h2>
+                    {product.name}
+                    {product.sizeMl ? <span className="size"> {product.sizeMl} ml</span> : null}
+                  </h2>
+                  <p className="unit-price">
+                    {line ? (
+                      <>
+                        <span data-testid="unit-price">{formatEur(line.unitCents)}</span> l'unité
+                      </>
+                    ) : (
+                      storefront && 'Prix indisponible pour le moment : non compté dans le total.'
+                    )}
+                  </p>
+                </div>
+                <div className="cart-line-qty">
+                  <QtyStepper qty={quantities[product.id]} label={label} onChange={(qty) => setQty(product.id, qty)} />
+                  <button type="button" className="link" aria-label={`Retirer ${label} du panier`} onClick={() => setQty(product.id, 0)}>
+                    Retirer
+                  </button>
+                </div>
+                <div className="cart-line-total">
+                  <p className="line-total" data-testid="line-total">
+                    {formatEur(line?.totalCents ?? null)}
+                  </p>
+                  {isReseller && line?.marginCents != null && (
+                    <p className="line-gain">
+                      Votre marge <span data-testid="line-margin">{formatEur(line.marginCents)}</span>
+                    </p>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
 
-      <div className="order">
-        {message ? (
-          <a
-            className="button"
-            data-testid="whatsapp"
-            href={whatsappUrl(storefront?.whatsappNumber ?? '', message)}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Commander sur WhatsApp
-          </a>
-        ) : (
-          <button type="button" disabled>
-            Commander sur WhatsApp
+        <section className="recap" aria-labelledby="recap">
+          <h2 id="recap">Récapitulatif</h2>
+          <dl>
+            <div>
+              <dt>Parfums</dt>
+              <dd data-testid="cart-units">{units}</dd>
+            </div>
+            <div className="recap-total">
+              <dt>Total</dt>
+              <dd className="price" data-testid="cart-total">
+                {formatEur(cart?.totalCents ?? null)}
+              </dd>
+            </div>
+            {isReseller && cart?.resaleTotalCents != null && (
+              <>
+                <div>
+                  <dt>Revente conseillée</dt>
+                  <dd>{formatEur(cart.resaleTotalCents)}</dd>
+                </div>
+                <div className="gain">
+                  <dt>Votre marge</dt>
+                  <dd data-testid="cart-margin">
+                    {formatEur(cart.marginTotalCents)} <span>({formatPct(cart.marginRatio)})</span>
+                  </dd>
+                </div>
+              </>
+            )}
+          </dl>
+
+          <div className="order">
+            {message ? (
+              <a
+                className="button whatsapp"
+                data-testid="whatsapp"
+                href={whatsappUrl(storefront?.whatsappNumber ?? '', message)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Commander sur WhatsApp
+              </a>
+            ) : (
+              <button type="button" className="whatsapp" disabled>
+                Commander sur WhatsApp
+              </button>
+            )}
+            <p className="disclaimer">{ORDER_DISCLAIMER}</p>
+            <RateMention />
+          </div>
+
+          {message && (
+            <details className="message-preview">
+              <summary>Voir le message qui sera envoyé</summary>
+              <pre data-testid="whatsapp-message">{message}</pre>
+            </details>
+          )}
+          <button type="button" className="link" onClick={clear}>
+            Vider le panier
           </button>
-        )}
-        <button type="button" className="link" onClick={clear}>
-          Vider le panier
-        </button>
-        <p className="muted">{ORDER_DISCLAIMER}</p>
+        </section>
       </div>
-      {message && (
-        <details className="message-preview">
-          <summary>Voir le message qui sera envoyé</summary>
-          <pre data-testid="whatsapp-message">{message}</pre>
-        </details>
-      )}
     </>
   );
 }

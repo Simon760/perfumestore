@@ -42,7 +42,7 @@ export function Accounts() {
       <h2 id="comptes">Comptes</h2>
       <p className="muted">Un compte « Revendeur » voit les prix revendeur, la revente conseillée et sa marge.</p>
       <div className="table-wrap">
-        <table>
+        <table className="accounts">
           <thead>
             <tr>
               <th scope="col">Compte</th>

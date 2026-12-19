@@ -68,18 +68,26 @@ export function ProductsAdmin() {
           <div className="table-wrap">
             <table className="admin-prices">
               <caption>
-                Tous les montants sont en euros, au taux appliqué
-                {rate !== null ? ` (${formatRate(rate)})` : ''}, arrondis à l'euro supérieur, en direct.
+                Tous les montants sont en euros : convertis en direct au taux appliqué
+                {rate !== null ? ` (${formatRate(rate)})` : ''} et arrondis à l'euro supérieur.
               </caption>
               <thead>
+                <tr className="groups">
+                  <td />
+                  <th scope="colgroup" className="group">Achat</th>
+                  <th scope="colgroup" colSpan={2} className="group">Vente aux revendeurs</th>
+                  <th scope="colgroup" colSpan={2} className="group">Vente aux particuliers</th>
+                  <th scope="colgroup" colSpan={2} className="group">Repères, fixés en euros</th>
+                  <td />
+                </tr>
                 <tr>
                   <th scope="col">Produit</th>
-                  <th scope="col" className="num">Fournisseur</th>
-                  <th scope="col" className="num">Revendeur</th>
-                  <th scope="col" className="num">Marge revendeur</th>
-                  <th scope="col" className="num">Particulier</th>
-                  <th scope="col" className="num">Marge particulier</th>
-                  <th scope="col" className="num">Retail officiel</th>
+                  <th scope="col" className="num group">Coût fournisseur</th>
+                  <th scope="col" className="num group">Prix</th>
+                  <th scope="col" className="num">Votre marge</th>
+                  <th scope="col" className="num group">Prix</th>
+                  <th scope="col" className="num">Votre marge</th>
+                  <th scope="col" className="num group">Retail officiel</th>
                   <th scope="col" className="num">Revente conseillée</th>
                   <th scope="col"><span className="sr-only">Actions</span></th>
                 </tr>
@@ -91,18 +99,37 @@ export function ProductsAdmin() {
                   return (
                     <tr key={p.id} data-testid="admin-row" className={p.active ? undefined : 'inactive'}>
                       <th scope="row">
-                        {productLabel(p)}
-                        {!p.active && <span className="muted"> · masqué</span>}
+                        <span className="card-brand">{p.brand}</span>
+                        <span className="product-name">
+                          {p.name}
+                          {p.sizeMl ? <span className="size"> {p.sizeMl} ml</span> : null}
+                        </span>
+                        {!p.active && <span className="hidden-badge">masqué sur le site</span>}
                       </th>
-                      <td className="num">{formatEur(individual.costEurCents)}</td>
-                      <td className="num">{formatEur(reseller.priceEurCents)}</td>
-                      <MarginCell figures={reseller} />
-                      <td className="num">{formatEur(individual.priceEurCents)}</td>
-                      <MarginCell figures={individual} />
-                      <td className="num">{p.retailEur === null ? '—' : formatEur(eurToCents(p.retailEur))}</td>
-                      <td className="num">{p.resaleEur === null ? '—' : formatEur(eurToCents(p.resaleEur))}</td>
-                      <td>
-                        <button type="button" className="link" onClick={() => setDraft(toDraft(p))}>
+                      <td className="num group cost" data-label="Coût fournisseur">
+                        {formatEur(individual.costEurCents)}
+                      </td>
+                      <td className="num group sale" data-label="Prix revendeur">
+                        {formatEur(reseller.priceEurCents)}
+                      </td>
+                      <MarginCell figures={reseller} label="Marge revendeur" />
+                      <td className="num group sale" data-label="Prix particulier">
+                        {formatEur(individual.priceEurCents)}
+                      </td>
+                      <MarginCell figures={individual} label="Marge particulier" />
+                      <td className="num group" data-label="Retail officiel">
+                        {p.retailEur === null ? '—' : formatEur(eurToCents(p.retailEur))}
+                      </td>
+                      <td className="num" data-label="Revente conseillée">
+                        {p.resaleEur === null ? '—' : formatEur(eurToCents(p.resaleEur))}
+                      </td>
+                      <td className="row-action">
+                        <button
+                          type="button"
+                          className="link"
+                          aria-label={`Modifier ${productLabel(p)}`}
+                          onClick={() => setDraft(toDraft(p))}
+                        >
                           Modifier
                         </button>
                       </td>
@@ -112,22 +139,34 @@ export function ProductsAdmin() {
               </tbody>
             </table>
           </div>
-          <p className="muted">
-            Marge = prix de vente − prix fournisseur. Le pourcentage est la part de la marge dans le prix de vente.
-            Les prix de vente sont ceux que voit le client. Les montants en AED ne servent qu'à la saisie : ouvrez
-            « Modifier » pour les retrouver. Une modification apparaît sur le site sous deux minutes.
-          </p>
+          <ul className="legend">
+            <li>
+              <strong>Votre marge</strong> = prix de vente − coût fournisseur. Le pourcentage est sa part dans le
+              prix de vente.
+            </li>
+            <li>Les prix de vente sont exactement ceux que voit le client.</li>
+            <li>
+              Les montants en AED ne servent qu'à la saisie : ouvrez « Modifier » pour les retrouver. Une
+              modification apparaît sur le site sous deux minutes.
+            </li>
+          </ul>
         </>
       )}
     </section>
   );
 }
 
-function MarginCell({ figures }: { figures: OwnerFigures }) {
+function MarginCell({ figures, label }: { figures: OwnerFigures; label: string }) {
   const negative = figures.marginEurCents !== null && figures.marginEurCents < 0;
   return (
-    <td className={`num${negative ? ' negative' : ''}`}>
-      {formatEur(figures.marginEurCents)} <span className="muted">{formatPct(figures.marginRatio)}</span>
+    <td className="num" data-label={label}>
+      {figures.marginEurCents === null ? (
+        '—'
+      ) : (
+        <span className={negative ? 'margin-pill negative' : 'margin-pill'}>
+          {formatEur(figures.marginEurCents)} <small>{formatPct(figures.marginRatio)}</small>
+        </span>
+      )}
     </td>
   );
 }
@@ -190,53 +229,104 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
     }
   };
 
-  const aedField = (label: string, key: 'supplierAed' | 'resellerAed' | 'individualAed', eurCents: number | null) => (
+  const aedField = (
+    label: string,
+    key: 'supplierAed' | 'resellerAed' | 'individualAed',
+    eurCents: number | null,
+    shownTo: string,
+  ) => (
+    <div className="price-row">
+      <label>
+        <span>
+          {label}
+          <span className="sr-only">, saisi en AED</span>
+        </span>
+        <span className="with-unit">
+          <input inputMode="decimal" value={draft[key]} onChange={(e) => set({ [key]: e.target.value })} required />
+          <span className="unit" aria-hidden="true">AED</span>
+        </span>
+      </label>
+      <p className="converted">
+        <span data-testid={`preview-${key}`}>
+          soit <strong>{formatEur(eurCents)}</strong>
+        </span>
+        <span className="muted">{shownTo}</span>
+      </p>
+    </div>
+  );
+
+  const eurField = (label: string, key: 'retailEur' | 'resaleEur', help: string) => (
     <label>
-      {label}, saisi en AED
-      <input inputMode="decimal" value={draft[key]} onChange={(e) => set({ [key]: e.target.value })} required />
-      <span className="muted" data-testid={`preview-${key}`}>soit {formatEur(eurCents)}</span>
+      {label}
+      <span className="with-unit">
+        <input inputMode="decimal" value={draft[key]} onChange={(e) => set({ [key]: e.target.value })} />
+        <span className="unit" aria-hidden="true">€</span>
+      </span>
+      <span className="muted">{help}</span>
     </label>
   );
 
+  const marginTile = (label: string, figures: OwnerFigures) => {
+    const negative = figures.marginEurCents !== null && figures.marginEurCents < 0;
+    return (
+      <p className={negative ? 'margin-tile negative' : 'margin-tile'}>
+        <span className="tile-label">{label}</span>{' '}
+        <strong>{formatEur(figures.marginEurCents)}</strong> <span>({formatPct(figures.marginRatio)})</span>
+      </p>
+    );
+  };
+
   return (
     <form className="form product-form" onSubmit={submit} aria-label={draft.id ? 'Modifier le produit' : 'Nouveau produit'}>
-      <div className="fields">
-        <label>
-          Marque
-          <input value={draft.brand} onChange={(e) => set({ brand: e.target.value })} required />
-        </label>
-        <label>
-          Nom
-          <input value={draft.name} onChange={(e) => set({ name: e.target.value })} required />
-        </label>
-        <label>
-          Contenance (ml)
-          <input inputMode="decimal" value={draft.sizeMl} onChange={(e) => set({ sizeMl: e.target.value })} />
-        </label>
-      </div>
-      <div className="fields">
-        {aedField('Prix fournisseur', 'supplierAed', individual.costEurCents)}
-        {aedField('Prix revendeur', 'resellerAed', reseller.priceEurCents)}
-        {aedField('Prix particulier', 'individualAed', individual.priceEurCents)}
-      </div>
-      <div className="fields">
-        <label>
-          Prix retail officiel (EUR)
-          <input inputMode="decimal" value={draft.retailEur} onChange={(e) => set({ retailEur: e.target.value })} />
-        </label>
-        <label>
-          Prix de revente conseillé (EUR)
-          <input inputMode="decimal" value={draft.resaleEur} onChange={(e) => set({ resaleEur: e.target.value })} />
-        </label>
+      <h3>{initial.id ? `Modifier ${initial.name}` : 'Nouveau produit'}</h3>
+
+      <fieldset>
+        <legend>Le parfum</legend>
+        <div className="fields">
+          <label>
+            Marque
+            <input value={draft.brand} onChange={(e) => set({ brand: e.target.value })} required />
+          </label>
+          <label>
+            Nom
+            <input value={draft.name} onChange={(e) => set({ name: e.target.value })} required />
+          </label>
+          <label>
+            Contenance (ml)
+            <input inputMode="decimal" value={draft.sizeMl} onChange={(e) => set({ sizeMl: e.target.value })} />
+          </label>
+        </div>
         <label className="inline">
           <input type="checkbox" checked={draft.active} onChange={(e) => set({ active: e.target.checked })} />
           Visible sur le site
         </label>
-      </div>
-      <p className="muted" data-testid="form-margins">
-        Marge revendeur : {formatEur(reseller.marginEurCents)} ({formatPct(reseller.marginRatio)}) · Marge
-        particulier : {formatEur(individual.marginEurCents)} ({formatPct(individual.marginRatio)})
-      </p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Vos prix, saisis en AED</legend>
+        <p className="muted">
+          Vous saisissez en AED ; le site n'affiche que l'équivalent en euros, au taux appliqué
+          {rate !== null ? ` (${formatRate(rate)})` : ''}, arrondi à l'euro supérieur.
+        </p>
+        <div className="price-rows">
+          {aedField('Prix fournisseur', 'supplierAed', individual.costEurCents, 'votre coût, vu par vous seul')}
+          {aedField('Prix revendeur', 'resellerAed', reseller.priceEurCents, 'affiché aux revendeurs')}
+          {aedField('Prix particulier', 'individualAed', individual.priceEurCents, 'affiché aux particuliers')}
+        </div>
+        <div className="margin-tiles" data-testid="form-margins">
+          {marginTile('Marge revendeur', reseller)}
+          {marginTile('Marge particulier', individual)}
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Repères, fixés en euros</legend>
+        <div className="fields">
+          {eurField('Prix retail officiel (EUR)', 'retailEur', 'Le prix en boutique, affiché à côté du vôtre.')}
+          {eurField('Prix de revente conseillé (EUR)', 'resaleEur', 'Montré aux revendeurs, avec leur marge.')}
+        </div>
+      </fieldset>
+
       {error && <p role="alert" className="error">{error}</p>}
       <div className="actions">
         <button type="submit" disabled={busy}>

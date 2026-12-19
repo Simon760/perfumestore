@@ -25,25 +25,38 @@ export function RateBar() {
 
   return (
     <div className="ratebar" data-testid="ratebar">
-      <div className="ratebar-main">
-        <p>
-          <span className="muted">EUR/AED</span> <strong data-testid="market-rate">{formatRate(fx.rate)}</strong>
-        </p>
-        <p>
-          <span className="muted">Appliqué aux prix</span> <strong data-testid="applied-rate">{formatRate(rate)}</strong>{' '}
-          <span className="muted">
-            {settings.marginPct > 0 ? `(marge de sécurité ${number(settings.marginPct)} %)` : '(sans marge de sécurité)'}
-          </span>
-        </p>
-        <p className="muted">
-          {FX_SOURCE_LABELS[fx.source]} · relevé {formatRateTime(fx.asOfMs, nowMs)} ({formatAge(fresh.ageMs)})
-        </p>
-        <p className={`pill ${fresh.state}`} data-testid="rate-status">
-          {fresh.state === 'fresh' && 'À jour'}
-          {fresh.state === 'stale' && 'Plus de 30 min'}
-          {fresh.state === 'market-closed' && 'Marché fermé'}
-        </p>
-      </div>
+      <dl className="ratebar-main">
+        <div className="rate-stat">
+          <dt>Taux du marché</dt>
+          <dd>
+            1 € = <strong data-testid="market-rate">{formatRate(fx.rate)}</strong> AED
+          </dd>
+        </div>
+        <div className="rate-stat applied">
+          <dt>Taux appliqué aux prix</dt>
+          <dd>
+            1 € = <strong data-testid="applied-rate">{formatRate(rate)}</strong> AED{' '}
+            <span className="muted rate-margin">
+              {settings.marginPct > 0 ? `marge de sécurité ${number(settings.marginPct)} % comprise` : 'sans marge de sécurité'}
+            </span>
+          </dd>
+        </div>
+        <div className="rate-stat rate-source">
+          <dt>Dernier relevé</dt>
+          <dd>
+            {formatRateTime(fx.asOfMs, nowMs)} <span className="muted rate-age">({formatAge(fresh.ageMs)})</span>
+            <span className="muted"> · {FX_SOURCE_LABELS[fx.source]}</span>
+          </dd>
+        </div>
+        <div className="rate-state">
+          <dt className="sr-only">État du taux</dt>
+          <dd className={`pill ${fresh.state}`} data-testid="rate-status">
+            {fresh.state === 'fresh' && 'À jour'}
+            {fresh.state === 'stale' && 'Plus de 30 min'}
+            {fresh.state === 'market-closed' && 'Marché fermé'}
+          </dd>
+        </div>
+      </dl>
 
       {fresh.state === 'stale' && (
         <p className="alert" role="alert" data-testid="stale-alert">
@@ -52,7 +65,7 @@ export function RateBar() {
         </p>
       )}
       {fresh.state === 'market-closed' && (
-        <p className="note">Le marché des changes est fermé : le taux ne bouge pas, c'est normal.</p>
+        <p className="note closed-note">Le marché des changes est fermé : le taux ne bouge pas, c'est normal.</p>
       )}
       {fx.lastError && (
         <p className={fresh.state === 'stale' ? 'alert' : 'note'}>

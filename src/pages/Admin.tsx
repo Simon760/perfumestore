@@ -15,7 +15,7 @@ export default function Admin() {
     <AdminPricingProvider>
       <div className="admin">
         <RateBar />
-        <h1>Admin</h1>
+        <h1>Tableau de bord</h1>
         <ProductsAdmin />
         <SettingsForm />
         <Accounts />

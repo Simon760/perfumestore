@@ -95,7 +95,7 @@ export function SettingsForm() {
           />
         </label>
 
-        <p className="muted" data-testid="settings-example">
+        <p className="note" data-testid="settings-example">
           Exemple avec ces réglages : un prix saisi à 1 000 AED s'affiche {formatEur(example === null ? null : example * 100)}.
           Les prix sont toujours arrondis à l'euro supérieur.
         </p>
