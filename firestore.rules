@@ -1,0 +1,69 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return signedIn() && role() == 'admin';
+    }
+
+    function isReseller() {
+      return signedIn() && role() in ['reseller', 'admin'];
+    }
+
+    // Taux EUR/AED : tout le monde le lit, seule la tâche serveur l'écrit
+    // (le SDK d'administration ne passe pas par ces règles).
+    match /fx/{document} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Réglages : marge de sécurité, arrondi, intervalle, numéro WhatsApp.
+    match /settings/shop {
+      allow read: if true;
+      allow write: if isAdmin()
+        && request.resource.data.keys().hasOnly(['marginPct', 'rounding', 'fxIntervalMinutes', 'whatsappNumber'])
+        && request.resource.data.marginPct is number
+        && request.resource.data.marginPct >= 0
+        && request.resource.data.marginPct <= 20
+        && request.resource.data.rounding in ['cent', 'euro']
+        && request.resource.data.fxIntervalMinutes in [1, 2, 5, 10, 15, 30, 60]
+        && request.resource.data.whatsappNumber is string;
+    }
+
+    // Fiche produit publique : nom, prix particulier en AED, prix retail officiel en EUR.
+    match /products/{productId} {
+      allow read: if resource.data.active == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // Prix revendeur en AED et prix de revente conseillé : revendeurs seulement.
+    match /resellerPrices/{productId} {
+      allow read: if isReseller();
+      allow write: if isAdmin();
+    }
+
+    // Prix fournisseur en AED : admin seulement.
+    match /supplierPrices/{productId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Comptes : chacun lit le sien et le crée comme simple client ; seul l'admin change un rôle.
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'role'])
+        && request.resource.data.role == 'customer';
+      allow update, delete: if isAdmin();
+    }
+  }
+}
