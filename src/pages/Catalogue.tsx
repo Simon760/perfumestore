@@ -1,4 +1,13 @@
-import { eurToCents, formatEur, formatPct, margin } from '@shared/pricing';
+import {
+  eurToCents,
+  formatDeltaEur,
+  formatDeltaPct,
+  formatEur,
+  formatPct,
+  gap,
+  margin,
+  type Margin,
+} from '@shared/pricing';
 import { useRef } from 'react';
 import { AudienceTag } from '../components/AudienceTag';
 import { RateMention } from '../components/RateMention';
@@ -39,11 +48,22 @@ const PRICE_LABELS: Record<Audience, string> = {
   wholesaler: 'Votre prix grossiste',
 };
 
-/** Un prix auquel le client peut revendre, avec la marge qu'il y gagne. */
-interface Outlet {
-  id: 'reseller' | 'resale';
-  label: string;
-  cents: number;
+function Amount({ margin: m }: { margin: Margin }) {
+  return (
+    <>
+      {formatEur(m.amount)} <span>({formatPct(m.ratio)})</span>
+    </>
+  );
+}
+
+/** Écart avec le prix officiel : « −50 € (−14 %) ». */
+function GapAmount({ price, official }: { price: number; official: number }) {
+  const g = gap(price, official);
+  return (
+    <>
+      {formatDeltaEur(g.amount)} <span>({formatDeltaPct(g.ratio)})</span>
+    </>
+  );
 }
 
 function ProductCard({ product }: { product: Product }) {
@@ -52,10 +72,10 @@ function ProductCard({ product }: { product: Product }) {
   const addButton = useRef<HTMLButtonElement>(null);
   const entry = storefront?.prices[product.id];
   const price = entry ? entry.priceEur * 100 : null;
-  // Ce que le client peut en tirer : un grossiste revend à ses revendeurs, tous deux au client final.
-  const outlets: Outlet[] = [];
-  if (entry?.resellerEur) outlets.push({ id: 'reseller', label: 'Prix revendeur', cents: entry.resellerEur * 100 });
-  if (entry?.resaleEur) outlets.push({ id: 'resale', label: 'Revente conseillée', cents: eurToCents(entry.resaleEur) });
+  // Chacun sa vue : un revendeur voit le prix auquel revendre, un grossiste voit aussi le prix de ses revendeurs.
+  const resellerPrice = entry?.resellerEur ? entry.resellerEur * 100 : null;
+  const resale = entry?.resaleEur ? entry.resaleEur * 100 : null;
+  const official = product.retailEur !== null && product.retailEur > 0 ? eurToCents(product.retailEur) : null;
   const inCart = quantities[product.id] ?? 0;
 
   const removeOne = () => {
@@ -79,32 +99,100 @@ function ProductCard({ product }: { product: Product }) {
             {formatEur(price)}
           </dd>
         </div>
-        {product.retailEur !== null && (
-          <div className="price-ref">
-            <dt>Prix boutique officiel</dt>
-            <dd>{formatEur(eurToCents(product.retailEur))}</dd>
-          </div>
-        )}
       </dl>
 
-      {price !== null &&
-        outlets.map((outlet) => {
-          const gain = margin(outlet.cents, price);
-          return (
-            <dl className="resale" data-testid={outlet.id === 'resale' ? 'resale' : 'resale-reseller'} key={outlet.id}>
-              <div>
-                <dt>{outlet.label}</dt>
-                <dd>{formatEur(outlet.cents)}</dd>
-              </div>
-              <div className="gain">
-                <dt>Votre marge</dt>
-                <dd data-testid={outlet.id === 'resale' ? 'margin' : 'margin-reseller'}>
-                  {formatEur(gain.amount)} <span>({formatPct(gain.ratio)})</span>
+      {/* Grossiste avec son propre prix : deux façons de vendre, une case chacune. */}
+      {price !== null && resellerPrice !== null && (
+        <div className="resale" data-testid="resale-reseller">
+          <p className="resale-title">Si vous vendez à un revendeur</p>
+          <dl>
+            <div>
+              <dt>Prix revendeur</dt>
+              <dd>{formatEur(resellerPrice)}</dd>
+            </div>
+            <div className="gain">
+              <dt>Votre marge</dt>
+              <dd data-testid="margin-reseller">
+                <Amount margin={margin(resellerPrice, price)} />
+              </dd>
+            </div>
+            {resale !== null && (
+              <div className="theirs">
+                <dt>Marge du revendeur</dt>
+                <dd data-testid="margin-theirs">
+                  <Amount margin={margin(resale, resellerPrice)} />
                 </dd>
               </div>
-            </dl>
-          );
-        })}
+            )}
+          </dl>
+        </div>
+      )}
+
+      {price !== null && resale !== null && (
+        <div className="resale" data-testid="resale">
+          {resellerPrice !== null && <p className="resale-title">Si vous vendez en direct</p>}
+          <dl>
+            <div>
+              <dt>Prix de revente conseillé</dt>
+              <dd>{formatEur(resale)}</dd>
+            </div>
+            <div className="gain">
+              <dt>Votre marge</dt>
+              <dd data-testid="margin">
+                <Amount margin={margin(resale, price)} />
+              </dd>
+            </div>
+          </dl>
+        </div>
+      )}
+
+      {official !== null && (
+        <div className="official" data-testid="official">
+          <dl>
+            <div className="official-price">
+              <dt>Prix officiel</dt>
+              <dd>{formatEur(official)}</dd>
+            </div>
+            {price !== null && audience === 'public' && price < official && (
+              <div className="saving">
+                <dt>Vous économisez</dt>
+                <dd data-testid="saving">
+                  {formatEur(official - price)} <span>({formatDeltaPct(gap(price, official).ratio)})</span>
+                </dd>
+              </div>
+            )}
+          </dl>
+          {audience !== 'public' && price !== null && (
+            <>
+              <p className="official-title">Par rapport au prix officiel</p>
+              <dl>
+                {resale !== null && (
+                  <div>
+                    <dt>Prix de revente conseillé</dt>
+                    <dd data-testid="gap-resale">
+                      <GapAmount price={resale} official={official} />
+                    </dd>
+                  </div>
+                )}
+                {resellerPrice !== null && (
+                  <div>
+                    <dt>Prix revendeur</dt>
+                    <dd data-testid="gap-reseller">
+                      <GapAmount price={resellerPrice} official={official} />
+                    </dd>
+                  </div>
+                )}
+                <div>
+                  <dt>Votre prix</dt>
+                  <dd data-testid="gap-price">
+                    <GapAmount price={price} official={official} />
+                  </dd>
+                </div>
+              </dl>
+            </>
+          )}
+        </div>
+      )}
 
       <div className="buy">
         {inCart > 0 && (

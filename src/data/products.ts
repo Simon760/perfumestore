@@ -1,6 +1,7 @@
 import {
   collection,
   deleteField,
+  type FieldValue,
   doc,
   getDocs,
   onSnapshot,
@@ -19,7 +20,7 @@ export interface Product {
   name: string;
   sizeMl: number | null;
   active: boolean;
-  /** Prix boutique officiel, en EUR. */
+  /** Prix officiel de la marque, en EUR. */
   retailEur: number | null;
 }
 
@@ -29,9 +30,8 @@ export interface AdminProduct extends Product {
   supplierAed: number | null;
   wholesalerAed: number | null;
   resellerAed: number | null;
+  /** Prix de revente conseillé : aussi le prix du client final sur le site. */
   individualAed: number | null;
-  /** Prix de revente conseillé, en EUR. */
-  resaleEur: number | null;
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -76,7 +76,6 @@ export function watchAdminProducts(onChange: (products: AdminProduct[]) => void,
           wholesalerAed: entry?.wholesalerAed ?? null,
           resellerAed: entry?.resellerAed ?? null,
           individualAed: entry?.individualAed ?? null,
-          resaleEur: entry?.resaleEur ?? null,
         };
       }),
     );
@@ -120,7 +119,6 @@ const entryOf = (draft: ProductDraft): PriceEntry => ({
   wholesalerAed: draft.wholesalerAed,
   resellerAed: draft.resellerAed,
   individualAed: draft.individualAed,
-  resaleEur: draft.resaleEur,
 });
 
 /** Enregistre la fiche publique et, à part, les prix saisis que seul l'admin peut lire. */
@@ -138,11 +136,12 @@ const BATCH_PRODUCTS = 400;
 export async function saveProducts(drafts: ProductDraft[]): Promise<void> {
   for (let start = 0; start < drafts.length; start += BATCH_PRODUCTS) {
     const batch = writeBatch(db);
-    const entries: Record<string, PriceEntry> = {};
+    const entries: Record<string, PriceEntry & { resaleEur: FieldValue }> = {};
     for (const draft of drafts.slice(start, start + BATCH_PRODUCTS)) {
       const ref = draft.id ? doc(db, 'products', draft.id) : doc(collection(db, 'products'));
       batch.set(ref, cardOf(draft));
-      entries[ref.id] = entryOf(draft);
+      // L'ancien champ « revente conseillée en euros » n'existe plus : le prix conseillé est le prix public.
+      entries[ref.id] = { ...entryOf(draft), resaleEur: deleteField() };
     }
     batch.set(doc(db, PRICE_BOOK_PATH), { [PRICE_BOOK_FIELD]: entries }, { merge: true });
     await batch.commit();

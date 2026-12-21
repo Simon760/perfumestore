@@ -4,6 +4,7 @@
  * et n'écrit que le résultat : aucun montant en AED n'est mis à la portée d'un client.
  */
 import type { FxRate, ShopSettings } from './fx';
+import type { ShippingRates } from './shipping';
 import {
   AUDIENCES,
   buildStorefront,
@@ -18,6 +19,8 @@ export interface PublishStore {
     fx: FxRate | null;
     settings: ShopSettings;
     book: PriceBook;
+    /** Tarifs de livraison à publier avec les prix, marge comprise ; null sans grille. */
+    shipping: ShippingRates | null;
     /** Ce qui est publié en ce moment. */
     published: Record<Audience, Storefront | null>;
   }>;
@@ -26,13 +29,13 @@ export interface PublishStore {
 
 /** Recalcule les listes de prix et n'écrit que celles qui ont changé. Rend les listes écrites. */
 export async function publishStorefronts(store: PublishStore): Promise<Audience[]> {
-  const { fx, settings, book, published } = await store.load();
+  const { fx, settings, book, shipping, published } = await store.load();
   // Sans aucun taux connu, rien à publier : la boutique indique que les prix sont indisponibles.
   if (!fx) return [];
   const written: Audience[] = [];
   let failure: unknown = null;
   for (const audience of AUDIENCES) {
-    const next = buildStorefront(audience, book, fx, settings);
+    const next = buildStorefront(audience, book, fx, settings, shipping);
     if (sameStorefront(published[audience], next)) continue;
     // Une liste refusée ne retient pas les autres : l'erreur n'est signalée qu'à la fin.
     try {

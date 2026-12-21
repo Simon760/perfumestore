@@ -49,14 +49,14 @@ beforeEach(async () => {
     await setDoc(doc(db, 'products/p2'), { name: 'Brouillon', active: false });
     await setDoc(doc(db, 'private/prices'), {
       byProduct: {
-        p1: { active: true, supplierAed: 250, wholesalerAed: 300, resellerAed: 350, individualAed: 420, resaleEur: 119 },
+        p1: { active: true, supplierAed: 250, wholesalerAed: 300, resellerAed: 350, individualAed: 420 },
       },
     });
     await setDoc(doc(db, 'storefront/public'), { rate: 3.9336, prices: { p1: { priceEur: 107 } } });
-    await setDoc(doc(db, 'storefront/reseller'), { rate: 3.9336, prices: { p1: { priceEur: 89, resaleEur: 119 } } });
+    await setDoc(doc(db, 'storefront/reseller'), { rate: 3.9336, prices: { p1: { priceEur: 89, resaleEur: 107 } } });
     await setDoc(doc(db, 'storefront/wholesaler'), {
       rate: 3.9336,
-      prices: { p1: { priceEur: 77, resaleEur: 119, resellerEur: 89 } },
+      prices: { p1: { priceEur: 77, resaleEur: 107, resellerEur: 89 } },
     });
   });
 });
@@ -110,6 +110,38 @@ describe('prix en euros publiés', () => {
     await assertFails(setDoc(ref, { ...list, asOf: 'hier' }));
     await assertFails(setDoc(ref, { rate: 3.9 }));
   });
+  it('portent les tarifs de livraison, marge comprise, ou rien', async () => {
+    const list = { rate: 3.9, asOf: new Date(), sourceLabel: 'Twelve Data', whatsappNumber: '', prices: {} };
+    const shipping = {
+      flat: [{ kg: 1, eur: [22, 27, 31, 36] }],
+      perKg: [{ fromKg: 3, toKg: 20, cents: [550, 660, 660, 660] }],
+      cartonCents: 880,
+      note: 'Livraison à domicile.',
+    };
+    for (const path of ['storefront/public', 'storefront/reseller', 'storefront/wholesaler']) {
+      const ref = doc(as('admin'), path);
+      await assertSucceeds(setDoc(ref, { ...list, shipping }));
+      await assertSucceeds(setDoc(ref, list));
+      await assertFails(setDoc(ref, { ...list, shipping: 'gratuite' }));
+      await assertFails(setDoc(ref, { ...list, shipping, shippingCost: 20 }));
+      await assertFails(setDoc(ref, { ...list, shipping, shippingMarginPct: 10 }));
+    }
+  });
+});
+
+describe('grille du transporteur', () => {
+  const grid = { grid: 'marge ; 10\n1 ; 20 ; 24 ; 28 ; 32' };
+  it("n'est lue et modifiée que par l'admin : personne d'autre ne voit le coût ni la marge", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'private/shipping'), grid));
+    await assertFails(getDoc(doc(visitor(), 'private/shipping')));
+    await assertFails(getDoc(doc(as('customer'), 'private/shipping')));
+    await assertFails(getDoc(doc(as('reseller'), 'private/shipping')));
+    await assertFails(getDoc(doc(as('wholesaler'), 'private/shipping')));
+    await assertFails(setDoc(doc(as('reseller'), 'private/shipping'), grid));
+    await assertFails(setDoc(doc(as('wholesaler'), 'private/shipping'), grid));
+    await assertSucceeds(getDoc(doc(as('admin'), 'private/shipping')));
+    await assertSucceeds(setDoc(doc(as('admin'), 'private/shipping'), grid));
+  });
 });
 
 describe('prix saisis en AED', () => {
@@ -129,10 +161,10 @@ describe('prix saisis en AED', () => {
   });
   it("l'admin ajoute puis retire un produit sans toucher aux prix des autres", async () => {
     const ref = doc(as('admin'), 'private/prices');
-    const added = { active: true, supplierAed: 100, wholesalerAed: null, resellerAed: 150, individualAed: 200, resaleEur: null };
+    const added = { active: true, supplierAed: 100, wholesalerAed: null, resellerAed: 150, individualAed: 200 };
     await assertSucceeds(setDoc(ref, { byProduct: { p9: added } }, { merge: true }));
     expect((await getDoc(ref)).data()?.byProduct).toEqual({
-      p1: { active: true, supplierAed: 250, wholesalerAed: 300, resellerAed: 350, individualAed: 420, resaleEur: 119 },
+      p1: { active: true, supplierAed: 250, wholesalerAed: 300, resellerAed: 350, individualAed: 420 },
       p9: added,
     });
     await assertSucceeds(setDoc(ref, { byProduct: { p1: deleteField() } }, { merge: true }));

@@ -13,10 +13,14 @@ EUR/AED du moment.
 
 | Statut | Comment on l'obtient | Ce qu'il voit |
 | --- | --- | --- |
-| Retail | rien à faire : il suffit d'ouvrir le site, sans compte | le prix retail |
-| Revendeur | un code d'invitation, saisi à la création du compte | le prix revendeur et la revente conseillée |
-| Grossiste | un code d'invitation, saisi à la création du compte | le prix grossiste, le prix revendeur et la revente conseillée |
-| Admin | un seul compte, le vôtre, réglé sur le site Firebase | tout, y compris le coût fournisseur et les marges |
+| Retail | rien à faire : il suffit d'ouvrir le site, sans compte | notre prix, le prix officiel de la marque et ce qu'il économise |
+| Revendeur | un code d'invitation, saisi à la création du compte | son prix, le prix de revente conseillé, sa marge, les écarts avec le prix officiel |
+| Grossiste | un code d'invitation, saisi à la création du compte | son prix, le prix revendeur, le prix de revente conseillé, sa marge dans les deux cas et celle de ses revendeurs |
+| Admin | un seul compte, le vôtre, réglé sur le site Firebase | tout : le coût fournisseur, sa marge sur chaque vente, celle de ses clients, le coût et la marge de la livraison |
+
+Chacun a sa vue, et ne reçoit que les chiffres de son niveau : un revendeur ne
+lit ni le prix grossiste ni le coût fournisseur, un grossiste ne lit pas le coût
+fournisseur, personne d'autre que l'admin ne lit ce que facture le transporteur.
 
 **Codes d'invitation.** L'admin les crée dans la rubrique « Codes d'invitation » :
 un statut (revendeur ou grossiste), un nom pour s'y retrouver, et le site donne un
@@ -39,9 +43,23 @@ le refusent. Dans la rubrique « Comptes », l'admin peut passer un compte de re
 | Prix fournisseur | AED | en EUR, à l'admin seulement |
 | Prix grossiste (facultatif) | AED | en EUR, à l'admin et aux grossistes |
 | Prix revendeur | AED | en EUR, à l'admin, aux revendeurs et aux grossistes |
-| Prix retail | AED | en EUR, à tout le monde |
-| Prix boutique officiel | EUR | tel quel, à tout le monde |
-| Prix de revente conseillé | EUR | tel quel, à l'admin, aux revendeurs et aux grossistes |
+| Prix de revente conseillé | AED | en EUR, à tout le monde : c'est « Notre prix » pour un client sans compte |
+| Prix officiel de la marque | EUR | tel quel, à tout le monde |
+
+Le prix de revente conseillé est celui que le site affiche au client final : un
+revendeur qui le pratique vend au même prix que la boutique. À côté, le prix
+officiel de la marque sert de repère, avec l'écart entre les deux (« −28 €
+(−21 %) »).
+
+Qui gagne quoi, en euros affichés :
+
+```
+votre marge sur un grossiste  = prix grossiste − coût fournisseur
+votre marge sur un revendeur  = prix revendeur − coût fournisseur
+votre marge en vente directe  = prix de revente conseillé − coût fournisseur
+marge du grossiste            = prix revendeur − prix grossiste
+marge du revendeur            = prix de revente conseillé − prix revendeur
+```
 
 Sans prix grossiste, un grossiste paie le prix revendeur. Avec, sa fiche montre
 aussi le prix revendeur, celui auquel il peut revendre à ses propres revendeurs.
@@ -71,7 +89,7 @@ gratuit de Firebase (Spark) suffit.
 La conversion est faite par le tableau de bord de l'admin, dans son navigateur.
 Les prix saisis en AED sont rangés dans un document que seul l'admin peut lire
 (`private/prices`). Le tableau de bord les convertit et publie trois listes de
-prix en euros : `storefront/public` (prix retail, lisible par tous),
+prix en euros : `storefront/public` (prix de revente conseillé, lisible par tous),
 `storefront/reseller` (prix revendeur et revente conseillée, lisible par les
 revendeurs) et `storefront/wholesaler` (prix grossiste, prix revendeur et
 revente conseillée, lisible par les grossistes). Chaque compte ne lit que la
@@ -131,29 +149,35 @@ ce relevé n'a rien donné.
 
 ### Côté boutique
 
-- Chaque montant porte son libellé. Sur une fiche : « Notre prix », « Votre prix
-  revendeur » ou « Votre prix grossiste » au-dessus du prix, le prix boutique
-  officiel en repère et, pour un revendeur ou un grossiste, un encadré « Revente
-  conseillée » / « Votre marge » (plus « Prix revendeur » pour un grossiste qui a
-  son propre prix).
+- Chaque montant porte son libellé, et chaque statut a sa fiche :
+  - sans compte : « Notre prix », « Prix officiel », « Vous économisez » ;
+  - revendeur : « Votre prix revendeur », un encadré « Prix de revente
+    conseillé » / « Votre marge », puis, par rapport au prix officiel, l'écart du
+    prix conseillé et celui de son prix ;
+  - grossiste qui a son propre prix : « Votre prix grossiste », un encadré « Si
+    vous vendez à un revendeur » (prix revendeur, sa marge, la marge du
+    revendeur), un encadré « Si vous vendez en direct » (prix de revente
+    conseillé, sa marge), puis les écarts avec le prix officiel.
 - Un compte connecté trouve son statut, le champ pour saisir un code
   d'invitation et la déconnexion sur la page « Mon compte ». L'admin choisit en
   haut du catalogue de voir la boutique comme un client retail, un revendeur ou
   un grossiste.
 - Le panier liste les parfums avec le prix à l'unité, la quantité (boutons − et
-  + ou saisie directe) et le total de la ligne. Le récapitulatif donne le total,
-  la marge du revendeur, le bouton WhatsApp et la phrase « Prix indicatifs,
-  confirmés à la commande. » Sur téléphone, tout s'empile sans défilement
-  horizontal.
+  + ou saisie directe) et le total de la ligne. Le récapitulatif donne le pays de
+  livraison, le total des parfums, la livraison estimée, le total avec
+  livraison, la marge du revendeur (hors livraison), le bouton WhatsApp et la
+  phrase « Prix indicatifs, confirmés à la commande. » Sur téléphone, tout
+  s'empile sans défilement horizontal.
 - Catalogue et panier portent la mention « Prix indexés sur le taux EUR/AED, mis
   à jour à HH:MM » (avec le jour si le taux date d'un autre jour). Un clic
   l'explique en deux phrases et cite la source du taux.
 - Les prix sont relus toutes les 60 secondes tant que l'onglet est visible. Seul
   le texte des prix change : pas de rechargement, pas d'état intermédiaire.
-- Le panier et les marges du revendeur (revente conseillée − prix revendeur) se
-  recalculent avec les prix du moment.
-- Le message WhatsApp reprend le détail, le total, le taux utilisé, son heure
-  avec le fuseau, et « Prix indicatifs, confirmés à la commande. »
+- Le panier et les marges du revendeur (prix de revente conseillé − prix
+  revendeur) se recalculent avec les prix du moment.
+- Le message WhatsApp reprend le détail, le total des parfums, la livraison
+  estimée (pays, poids du colis), le total avec livraison, le taux utilisé, son
+  heure avec le fuseau, et « Prix indicatifs, confirmés à la commande. »
 - Si le taux ne peut plus être mis à jour, la boutique garde ses derniers prix et
   la mention donne l'heure du dernier taux connu.
 
@@ -161,14 +185,15 @@ ce relevé n'a rien donné.
 
 Bandeau toujours visible : taux du marché et taux appliqué (« 1 € = … AED »),
 heure et source du relevé, état, bouton « Actualiser ». Tableau des produits, tout en euros et en
-direct, par familles de colonnes : achat (coût fournisseur), vente aux
-grossistes, vente aux revendeurs et vente retail (prix et marge, en euros et en
-pourcentage du prix de vente), repères fixés en euros. Sur téléphone, chaque
-produit devient une fiche avec les mêmes montants et leurs libellés. Le
-formulaire d'un produit prend les prix en AED et montre à côté de chacun son
-équivalent en euros, ainsi que les marges, pendant la saisie. Rubriques
-suivantes : codes d'invitation, comptes, réglages (marge de sécurité, intervalle
-de mise à jour, clé Twelve Data, numéro WhatsApp).
+direct, par familles de colonnes : achat (coût fournisseur), vente à un
+grossiste, vente à un revendeur (pour chacune : le prix, votre marge, la marge
+du client), vente directe (prix de revente conseillé, votre marge) et repère
+(prix officiel, écart du prix conseillé). Sur téléphone, chaque produit devient
+une fiche, une ligne par façon de vendre. Le formulaire d'un produit prend les
+prix en AED et montre à côté de chacun son équivalent en euros, ainsi que « Qui
+gagne quoi », pendant la saisie. Rubriques suivantes : livraison, réglages (marge
+de sécurité, intervalle de mise à jour, clé Twelve Data, numéro WhatsApp), codes
+d'invitation, comptes.
 
 **Importer une liste.** Le bouton « Importer une liste » ajoute ou met à jour
 plusieurs produits d'un coup. On colle une ligne par parfum, les colonnes
@@ -176,19 +201,48 @@ séparées par un point-virgule (ou une tabulation, comme en copiant depuis un
 tableur) :
 
 ```
-Marque ; Nom ; Contenance ; Achat ; Grossiste ; Revendeur ; Retail ; Boutique officielle ; Revente conseillée
-Maison Lune ; Oud Royal ; 100 ; 260 ; ; 90€ ; 110€ ; 135 ; 110
+Marque ; Nom ; Contenance ; Achat ; Grossiste ; Revendeur ; Revente conseillée ; Prix officiel
+Maison Lune ; Oud Royal ; 100 ; 260 ; ; 90€ ; 110€ ; 135
 ```
 
-Les quatre prix (achat, grossiste, revendeur, retail) sont en AED. Écrit avec
-« € », un prix est converti en AED au taux appliqué du moment, de façon à
-s'afficher exactement à ce prix en euros ; il suit ensuite le taux comme les
-autres. La colonne grossiste peut rester vide. Les deux dernières colonnes sont
-toujours en euros. L'admin montre un aperçu en euros avant d'importer et signale
+Les quatre prix (achat, grossiste, revendeur, revente conseillée) sont en AED.
+Écrit avec « € », un prix est converti en AED au taux appliqué du moment, de
+façon à s'afficher exactement à ce prix en euros ; il suit ensuite le taux comme
+les autres. La colonne grossiste peut rester vide. La dernière colonne, le prix
+officiel, est toujours en euros. L'admin montre un aperçu en euros avant d'importer et signale
 les lignes à corriger avec leur numéro ; rien n'est enregistré tant qu'il en
 reste. Un parfum déjà au catalogue (même marque, même nom, même contenance) est
 mis à jour, pas ajouté une deuxième fois. La liste ne vit que dans Firestore :
 aucun prix fournisseur n'est dans le dépôt ni dans le code du site.
+
+**Livraison.** Dans la rubrique « Livraison », on colle la grille du
+transporteur, une ligne par règle, les colonnes séparées par un point-virgule
+dans l'ordre France ; Zone 1 ; Zone 2 ; Zone 3 :
+
+```
+marge ; 15
+1 ; 20 ; 23 ; 26 ; 28
+2 ; 24 ; 27 ; 30 ; 32
+6-30 ; 6 ; 6,5 ; 6,5 ; 6,5
+carton ; 8
+info ; Livraison à domicile en 4 à 6 jours ouvrés
+```
+
+`marge` est votre marge sur la livraison, en % ; une ligne « poids ; quatre
+prix » donne le prix d'un colis jusqu'à ce poids ; une ligne « 6-30 » donne un
+prix au kilo pour cette tranche ; `carton` est le supplément par envoi facturé
+au kilo ; `info` est la phrase affichée dans le panier. L'admin montre aussitôt
+les tarifs que verront les clients, marge comprise (un prix au colis est arrondi
+à l'euro supérieur), avec le coût dessous. La grille et la marge restent dans
+`private/shipping`, lisible par l'admin seul ; la boutique ne reçoit que les
+tarifs finaux, publiés avec les listes de prix. Comme pour les prix, ces chiffres
+ne sont ni dans le dépôt ni dans le code du site. Les pays de chaque zone sont
+dans `shared/shipping.ts`.
+
+Dans le panier, le client choisit son pays. Le poids du colis est estimé d'après
+les contenances (environ 500 g pour un flacon de 100 ml, emballage compris, plus
+150 g de carton) et arrondi au kilo supérieur ; la livraison s'affiche donc
+« estimée ». Au-delà de la grille, elle est annoncée « sur devis ».
 
 Une modification de prix ou de réglage se voit tout de suite dans l'admin et
 elle est publiée aussitôt ; elle arrive sur la page d'un client à sa relecture
@@ -299,10 +353,18 @@ dans l'admin, rubrique Comptes.
 **Premier taux.** Ouvrez l'admin : le tableau de bord relève le taux et publie
 les prix. Collez votre clé Twelve Data dans les Réglages pour le taux en direct.
 
+**Quand les règles changent.** Publiez d'abord `firestore.rules` (site Firebase,
+Firestore, onglet Règles), puis le site : les nouvelles règles acceptent l'ancien
+site, l'inverse n'est pas vrai. Si l'ordre est inversé, le tableau de bord
+continue de relever le taux et de publier ce que les anciennes règles acceptent,
+et affiche « La base de données refuse une partie des prix : ses règles de
+sécurité ne sont pas à jour. »
+
 **Volumes gratuits de Firestore** (50 000 lectures et 20 000 écritures par jour,
-à vérifier sur la page de tarifs de Firebase) : un relevé écrit trois documents,
-soit environ 2 200 écritures pour un tableau de bord ouvert 24 h à 2 minutes ;
-chaque page de boutique ouverte relit un document par minute.
+à vérifier sur la page de tarifs de Firebase) : un relevé écrit quatre documents
+(le taux et les trois listes de prix), soit environ 2 900 écritures pour un
+tableau de bord ouvert 24 h à 2 minutes ; chaque page de boutique ouverte relit
+un document par minute.
 
 ## Travailler en local
 
@@ -360,7 +422,7 @@ code actif qui donne ce statut, et jamais celui d'admin.
 
 | Dossier | Contenu |
 | --- | --- |
-| `shared/` | Calculs purs : conversion, marges, listes de prix, statuts et codes d'invitation, sources du taux, logique de relevé et de publication, horaires de marché, message WhatsApp |
+| `shared/` | Calculs purs : conversion, marges et écarts, listes de prix, livraison, statuts et codes d'invitation, sources du taux, logique de relevé et de publication, horaires de marché, message WhatsApp |
 | `src/` | Le site : catalogue, panier, connexion, compte, admin (qui relève le taux et publie les prix) |
 | `firestore.rules` | Qui lit et écrit quoi |
 | `scripts/` | Données de démonstration pour l'émulateur, vérification de la configuration avant mise en ligne |
@@ -370,11 +432,12 @@ Données Firestore :
 
 | Document | Contenu | Lu par | Écrit par |
 | --- | --- | --- | --- |
-| `storefront/public` | Prix retail en euros, taux utilisé, son heure, numéro WhatsApp | tous | l'admin |
-| `storefront/reseller` | Prix revendeur en euros, revente conseillée | revendeurs, admin | l'admin |
-| `storefront/wholesaler` | Prix grossiste et prix revendeur en euros, revente conseillée | grossistes, admin | l'admin |
-| `products/{id}` | Fiche publique : marque, nom, contenance, prix boutique officiel en EUR | tous si visible | l'admin |
-| `private/prices` | Prix saisis en AED (fournisseur, grossiste, revendeur, retail), revente conseillée | l'admin | l'admin |
+| `storefront/public` | Prix de revente conseillé en euros, taux utilisé, son heure, numéro WhatsApp, tarifs de livraison | tous | l'admin |
+| `storefront/reseller` | Prix revendeur en euros, revente conseillée, tarifs de livraison | revendeurs, admin | l'admin |
+| `storefront/wholesaler` | Prix grossiste et prix revendeur en euros, revente conseillée, tarifs de livraison | grossistes, admin | l'admin |
+| `products/{id}` | Fiche publique : marque, nom, contenance, prix officiel en EUR | tous si visible | l'admin |
+| `private/prices` | Prix saisis en AED (fournisseur, grossiste, revendeur, revente conseillée) | l'admin | l'admin |
+| `private/shipping` | Grille du transporteur et marge sur la livraison | l'admin | l'admin |
 | `private/keys` | Clé Twelve Data | l'admin | l'admin |
 | `fx/current` | Taux de marché, source, horodatages, dernière erreur | l'admin | l'admin |
 | `settings/shop` | Marge de sécurité, intervalle, numéro WhatsApp | l'admin | l'admin |

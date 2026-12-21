@@ -5,6 +5,7 @@
  */
 import { FX_SOURCE_LABELS, appliedRate, type FxRate, type ShopSettings } from './fx';
 import { aedToEur } from './pricing';
+import { shippingRatesFromDoc, shippingRatesToDoc, type ShippingRates } from './shipping';
 
 /** Prix saisis par l'admin, tous produits réunis dans un seul document. */
 export const PRICE_BOOK_PATH = 'private/prices';
@@ -12,7 +13,7 @@ export const PRICE_BOOK_PATH = 'private/prices';
 export const PRICE_BOOK_FIELD = 'byProduct';
 
 export const STOREFRONT_PATHS = {
-  /** Prix retail, celui du client final : lisible par tous. */
+  /** Prix de revente conseillé, celui du client final : lisible par tous. */
   public: 'storefront/public',
   /** Prix revendeur et revente conseillée : lisible par les revendeurs. */
   reseller: 'storefront/reseller',
@@ -30,10 +31,11 @@ export interface PriceEntry {
   /** Prix grossiste, facultatif : sans lui, un grossiste paie le prix revendeur. */
   wholesalerAed: number | null;
   resellerAed: number | null;
-  /** Prix retail, celui du client final. */
+  /**
+   * Prix de revente conseillé : celui que paie le client final sur le site, et
+   * celui auquel revendeurs et grossistes sont invités à revendre.
+   */
   individualAed: number | null;
-  /** Prix de revente conseillé, saisi en EUR. */
-  resaleEur: number | null;
 }
 
 export type PriceBook = Record<string, PriceEntry>;
@@ -61,7 +63,6 @@ export function priceBookFromDoc(data: unknown): PriceBook {
       wholesalerAed: num(v.wholesalerAed),
       resellerAed: num(v.resellerAed),
       individualAed: num(v.individualAed),
-      resaleEur: num(v.resaleEur),
     };
   }
   return book;
@@ -70,7 +71,10 @@ export function priceBookFromDoc(data: unknown): PriceBook {
 export interface StorefrontPrice {
   /** Prix du client en euros entiers. */
   priceEur: number;
-  /** Prix de revente conseillé en EUR ; toujours null dans la liste publique. */
+  /**
+   * Prix de revente conseillé en euros entiers : le prix de la liste publique.
+   * Toujours null dans la liste publique elle-même, où c'est `priceEur`.
+   */
   resaleEur: number | null;
   /**
    * Prix revendeur en euros entiers, pour un grossiste qui a son propre prix :
@@ -87,30 +91,39 @@ export interface Storefront {
   sourceLabel: string;
   whatsappNumber: string;
   prices: Record<string, StorefrontPrice>;
+  /** Tarifs de livraison, marge comprise ; null tant que l'admin n'a pas saisi de grille. */
+  shipping: ShippingRates | null;
 }
 
 /** Calcule la liste de prix en euros d'un public. Seuls les produits visibles et chiffrables y figurent. */
-export function buildStorefront(audience: Audience, book: PriceBook, fx: FxRate, settings: ShopSettings): Storefront {
+export function buildStorefront(
+  audience: Audience,
+  book: PriceBook,
+  fx: FxRate,
+  settings: ShopSettings,
+  shipping: ShippingRates | null = null,
+): Storefront {
   const rate = appliedRate(fx.rate, settings.marginPct);
   const prices: Storefront['prices'] = {};
   for (const [id, entry] of Object.entries(book)) {
     if (!entry.active) continue;
     const convert = (aed: number | null) => (aed === null ? null : aedToEur(aed, rate));
+    // Le prix de revente conseillé est le prix public : même montant en AED, même taux, même arrondi.
+    const resaleEur = convert(entry.individualAed);
     if (audience === 'public') {
-      const priceEur = convert(entry.individualAed);
-      if (priceEur !== null) prices[id] = { priceEur, resaleEur: null, resellerEur: null };
+      if (resaleEur !== null) prices[id] = { priceEur: resaleEur, resaleEur: null, resellerEur: null };
       continue;
     }
     const resellerEur = convert(entry.resellerAed);
     if (audience === 'reseller') {
-      if (resellerEur !== null) prices[id] = { priceEur: resellerEur, resaleEur: entry.resaleEur, resellerEur: null };
+      if (resellerEur !== null) prices[id] = { priceEur: resellerEur, resaleEur, resellerEur: null };
       continue;
     }
     // Grossiste : son prix s'il en a un, sinon le prix revendeur.
     const ownEur = convert(entry.wholesalerAed);
     const priceEur = ownEur ?? resellerEur;
     if (priceEur === null) continue;
-    prices[id] = { priceEur, resaleEur: entry.resaleEur, resellerEur: ownEur === null ? null : resellerEur };
+    prices[id] = { priceEur, resaleEur, resellerEur: ownEur === null ? null : resellerEur };
   }
   return {
     rate,
@@ -118,6 +131,7 @@ export function buildStorefront(audience: Audience, book: PriceBook, fx: FxRate,
     sourceLabel: FX_SOURCE_LABELS[fx.source],
     whatsappNumber: settings.whatsappNumber,
     prices,
+    shipping,
   };
 }
 
@@ -143,6 +157,7 @@ export function storefrontFromDoc(data: unknown): Storefront | null {
     sourceLabel: typeof d.sourceLabel === 'string' ? d.sourceLabel : '',
     whatsappNumber: typeof d.whatsappNumber === 'string' ? d.whatsappNumber : '',
     prices,
+    shipping: shippingRatesFromDoc(d.shipping),
   };
 }
 
@@ -153,6 +168,7 @@ export function storefrontToDoc(storefront: Storefront, ts: (ms: number) => unkn
     asOf: ts(storefront.asOfMs),
     sourceLabel: storefront.sourceLabel,
     whatsappNumber: storefront.whatsappNumber,
+    ...(storefront.shipping ? { shipping: shippingRatesToDoc(storefront.shipping) } : {}),
     // Revente conseillée et prix revendeur ne sont écrits que là où ils existent : rien dans la liste publique.
     prices: Object.fromEntries(
       Object.entries(storefront.prices).map(([id, p]) => [
@@ -178,6 +194,7 @@ export function sameStorefront(a: Storefront | null, b: Storefront | null): bool
       Object.keys(s.prices)
         .sort()
         .map((id) => [id, s.prices[id].priceEur, s.prices[id].resaleEur, s.prices[id].resellerEur]),
+      s.shipping && shippingRatesToDoc(s.shipping),
     ]);
   return canon(a) === canon(b);
 }

@@ -2,11 +2,11 @@
  * Import d'une liste de produits collée dans l'admin : une ligne par parfum, les
  * colonnes séparées par un point-virgule (ou une tabulation, en venant d'un tableur).
  *
- *   Marque ; Nom ; Contenance ; Achat ; Grossiste ; Revendeur ; Retail ; Boutique officielle ; Revente conseillée
+ *   Marque ; Nom ; Contenance ; Achat ; Grossiste ; Revendeur ; Revente conseillée ; Prix officiel
  *
- * Achat, grossiste, revendeur et retail sont en AED. Écrits avec « € » (220€), ils
- * sont convertis au taux du moment pour s'afficher exactement à ce prix en euros.
- * Les deux dernières colonnes sont toujours en euros.
+ * Achat, grossiste, revendeur et revente conseillée sont en AED. Écrits avec « € »
+ * (220€), ils sont convertis au taux du moment pour s'afficher exactement à ce prix
+ * en euros. Le prix officiel est toujours en euros.
  */
 import { eurToAed } from '@shared/pricing';
 import type { ProductDraft } from '../data/products';
@@ -19,9 +19,8 @@ export const IMPORT_COLUMNS = [
   'Achat',
   'Grossiste',
   'Revendeur',
-  'Retail',
-  'Boutique officielle (€)',
-  'Revente conseillée (€)',
+  'Revente conseillée',
+  'Prix officiel (€)',
 ] as const;
 
 export interface ImportRow extends ProductDraft {
@@ -94,7 +93,7 @@ export function parseImport(text: string, rate: number | null): ImportResult {
       });
       return;
     }
-    const [brand, name, sizeText, supplierText, wholesalerText, resellerText, retailText, officialText, resaleText] = cells;
+    const [brand, name, sizeText, supplierText, wholesalerText, resellerText, resaleText, officialText] = cells;
     const problems: string[] = [];
     if (brand === '') problems.push('la marque manque');
     if (name === '') problems.push('le nom manque');
@@ -109,13 +108,12 @@ export function parseImport(text: string, rate: number | null): ImportResult {
     const supplierAed = read(aedCell(supplierText, "prix d'achat", rate));
     const wholesalerAed = read(aedCell(wholesalerText, 'prix grossiste', rate));
     const resellerAed = read(aedCell(resellerText, 'prix revendeur', rate));
-    const individualAed = read(aedCell(retailText, 'prix retail', rate));
-    const retailEur = read(eurCell(officialText, 'prix boutique officiel'));
-    const resaleEur = read(eurCell(resaleText, 'revente conseillée'));
+    const individualAed = read(aedCell(resaleText, 'prix de revente conseillé', rate));
+    const retailEur = read(eurCell(officialText, 'prix officiel'));
     if (problems.length === 0) {
       if (supplierAed === null) problems.push("le prix d'achat manque");
       if (resellerAed === null) problems.push('le prix revendeur manque');
-      if (individualAed === null) problems.push('le prix retail manque');
+      if (individualAed === null) problems.push('le prix de revente conseillé manque');
     }
 
     const key = productKey({ brand, name, sizeMl });
@@ -137,7 +135,6 @@ export function parseImport(text: string, rate: number | null): ImportResult {
       resellerAed,
       individualAed,
       retailEur,
-      resaleEur,
     });
   });
   return { rows, issues };

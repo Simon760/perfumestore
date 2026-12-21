@@ -64,6 +64,37 @@ describe('buildOrderMessage', () => {
     expect(first('wholesaler', 'Karim')).toBe('Bonjour, je souhaite passer commande (grossiste, Karim).');
     expect(first('individual')).toBe('Bonjour, je souhaite passer commande (particulier).');
   });
+  it('ajoute la livraison estimée et le total avec livraison', () => {
+    const withShipping = buildOrderMessage({
+      cart,
+      rate: 3.9336,
+      asOfMs: asOf,
+      buyer: 'individual',
+      timeZone: 'Europe/Paris',
+      shipping: { country: 'Belgique', weightKg: 2, cents: 3700 },
+    });
+    expect(withShipping.split('\n').slice(4, 9)).toEqual([
+      '',
+      'Total des parfums : 232 €',
+      "Livraison estimée (Belgique, colis d'environ 2 kg) : 37 €",
+      'Total avec livraison : 269 €',
+      '',
+    ]);
+    expect(withShipping).toContain('Prix indicatifs, confirmés à la commande.');
+  });
+  it("annonce une livraison sur devis quand le colis sort de la grille, sans inventer de total", () => {
+    const quote = buildOrderMessage({
+      cart,
+      rate: 3.9336,
+      asOfMs: asOf,
+      buyer: 'reseller',
+      timeZone: 'Europe/Paris',
+      shipping: { country: 'France', weightKg: 120, cents: null },
+    });
+    expect(quote).toContain('Total des parfums : 232 €');
+    expect(quote).toContain("Livraison (France, colis d'environ 120 kg) : sur devis");
+    expect(quote).not.toContain('Total avec livraison');
+  });
   it('ne mentionne ni dollar ni AED en montant', () => {
     expect(message).not.toMatch(/USD|\$/);
     expect(message.replace('Taux EUR/AED', '')).not.toMatch(/AED/);

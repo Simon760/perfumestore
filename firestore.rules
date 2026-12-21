@@ -41,11 +41,13 @@ service cloud.firestore {
 
     // Liste fermée des champs : rien d'autre qu'une liste de prix en euros ne s'y glisse.
     function isStorefront() {
-      return request.resource.data.keys().hasOnly(['rate', 'asOf', 'sourceLabel', 'whatsappNumber', 'prices', 'publishedAt'])
+      return request.resource.data.keys().hasOnly(['rate', 'asOf', 'sourceLabel', 'whatsappNumber', 'prices', 'shipping', 'publishedAt'])
         && request.resource.data.rate is number
         && request.resource.data.rate > 0
         && request.resource.data.asOf is timestamp
-        && request.resource.data.prices is map;
+        && request.resource.data.prices is map
+        // Tarifs de livraison, marge comprise : facultatifs.
+        && (!('shipping' in request.resource.data) || request.resource.data.shipping is map);
     }
 
     // Taux EUR/AED de marché et état de sa mise à jour : admin seulement.
@@ -53,8 +55,9 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
-    // Prix saisis en AED (fournisseur, grossiste, revendeur, retail) dans private/prices,
-    // clé Twelve Data dans private/keys : admin seulement.
+    // Prix saisis en AED (fournisseur, grossiste, revendeur, revente conseillée) dans private/prices,
+    // clé Twelve Data dans private/keys, grille du transporteur et marge sur la livraison dans
+    // private/shipping : admin seulement.
     match /private/{document} {
       allow read, write: if isAdmin();
     }

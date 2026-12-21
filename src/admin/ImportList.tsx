@@ -1,10 +1,10 @@
-import { formatEur, formatRate, ownerFigures } from '@shared/pricing';
+import { eurToCents, formatEur, formatRate, ownerFigures } from '@shared/pricing';
 import { useMemo, useState, type FormEvent } from 'react';
 import { usePricing } from '../data/pricing';
 import { productLabel, saveProducts, type AdminProduct } from '../data/products';
 import { IMPORT_COLUMNS, parseImport, planImport } from './importList';
 
-const EXAMPLE = 'Xerjoff ; Erba Pura ; 100 ; 440 ; ; 140€ ; 195€ ; 245 ; 195';
+const EXAMPLE = 'Maison Lune ; Oud Royal ; 100 ; 260 ; ; 90€ ; 110€ ; 135';
 
 /** Colle une liste de parfums et les enregistre d'un coup. Une liste recollée met à jour, sans doublon. */
 export function ImportList({ existing, onClose }: { existing: AdminProduct[]; onClose: () => void }) {
@@ -94,7 +94,8 @@ export function ImportList({ existing, onClose }: { existing: AdminProduct[]; on
                 <th scope="col" className="num">Achat</th>
                 <th scope="col" className="num">Grossiste</th>
                 <th scope="col" className="num">Revendeur</th>
-                <th scope="col" className="num">Retail</th>
+                <th scope="col" className="num">Revente conseillée</th>
+                <th scope="col" className="num">Prix officiel</th>
               </tr>
             </thead>
             <tbody>
@@ -106,7 +107,10 @@ export function ImportList({ existing, onClose }: { existing: AdminProduct[]; on
                     <td className="num" data-label="Achat">{eur(row.supplierAed)}</td>
                     <td className="num" data-label="Grossiste">{eur(row.wholesalerAed)}</td>
                     <td className="num" data-label="Revendeur">{eur(row.resellerAed)}</td>
-                    <td className="num" data-label="Retail">{eur(row.individualAed)}</td>
+                    <td className="num" data-label="Conseillé">{eur(row.individualAed)}</td>
+                    <td className="num" data-label="Officiel">
+                      {row.retailEur === null ? '—' : formatEur(eurToCents(row.retailEur))}
+                    </td>
                   </tr>
                 );
               })}

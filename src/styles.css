@@ -324,8 +324,8 @@ dd {
 }
 
 /* Une ligne « libellé … montant » : le montant ne passe jamais à la ligne. */
-.price-ref,
-.resale > div,
+.official dl > div,
+.resale dl > div,
 .recap dl > div {
   display: flex;
   align-items: baseline;
@@ -333,16 +333,67 @@ dd {
   gap: 0.75rem;
 }
 
-.price-ref dd,
+.official dd,
 .resale dd,
 .recap dd {
   white-space: nowrap;
 }
 
-.price-ref {
-  margin-top: 0.45rem;
+/* Le prix officiel de la marque, et l'écart avec lui. */
+.official {
+  margin-bottom: 1rem;
   font-size: 0.875rem;
   color: var(--muted);
+}
+
+.official dl > div {
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+}
+
+.official dl > div + div {
+  margin-top: 0.15rem;
+}
+
+/* « Par rapport au prix officiel » : petit titre des écarts. */
+.official-title,
+.resale-title {
+  margin: 0 0 0.2rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.official-title {
+  margin-top: 0.55rem;
+}
+
+.resale-title {
+  color: var(--ok);
+}
+
+.official dd {
+  margin-left: auto;
+}
+
+.official-price dd {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.official dd span {
+  font-size: 0.9em;
+}
+
+.saving dt,
+.saving dd {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.saving dd span {
+  font-weight: 400;
 }
 
 /* Ce que le revendeur peut en tirer : mis à part, en vert. */
@@ -355,13 +406,20 @@ dd {
 }
 
 /* Si une marge à quatre chiffres ne tient pas, le montant passe dessous, aligné à droite. */
-.resale > div {
+.resale dl > div {
   flex-wrap: wrap;
   gap: 0 0.6rem;
 }
 
-.resale > div + div {
+.resale dl > div + div {
   margin-top: 0.15rem;
+}
+
+/* La marge de quelqu'un d'autre : dite, sans être mise en avant. */
+.resale .theirs dt,
+.resale .theirs dd {
+  color: var(--muted);
+  font-weight: 400;
 }
 
 .resale dt {
@@ -528,6 +586,80 @@ dd {
 .recap-total dt {
   font-size: 1.05rem;
   font-weight: 700;
+}
+
+.recap dt small {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.shipping {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.shipping p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.shipping-details summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-size: 0.875rem;
+}
+
+.shipping-rates {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.shipping-rates p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.shipping-table th,
+.shipping-table td {
+  padding: 0.4rem 0.5rem;
+  font-size: 0.85rem;
+}
+
+.shipping-table tbody th {
+  font-weight: 400;
+  white-space: normal;
+}
+
+.ship-cost {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.zones,
+.format-help {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.format-help code {
+  padding: 0.05rem 0.3rem;
+  border-radius: 4px;
+  background: var(--note-bg);
+  color: var(--ink);
+  font-size: 0.85em;
+}
+
+.shipping-form > .muted {
+  margin: 0;
+  max-width: 80ch;
 }
 
 .recap dl > .gain {
@@ -909,10 +1041,34 @@ main:has(.admin) {
   color: var(--muted);
 }
 
-/* Tableau des prix : trois familles de colonnes, séparées par un filet. */
+/* Tableau des prix : une famille de colonnes par vente, séparées par un filet. */
 .admin-prices th,
 .admin-prices td {
-  padding: 0.7rem 0.75rem;
+  padding: 0.65rem 0.5rem;
+}
+
+.admin-prices thead th {
+  white-space: normal;
+}
+
+/* La marge du client, pour ne pas la confondre avec celle de l'admin. */
+.theirs .margin-pill,
+.margin-tile .theirs {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.gap-text {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.gap-text small {
+  font-size: 0.8rem;
+}
+
+.gap-text.above {
+  color: var(--warn);
 }
 
 .admin-prices .groups th {
@@ -1058,6 +1214,21 @@ tr.inactive .card-brand {
 .margin-tile.negative {
   background: var(--danger-bg);
   color: var(--danger);
+}
+
+.margin-tile.neutral {
+  background: var(--note-bg);
+  color: var(--ink);
+}
+
+.margin-tile > span:not(.tile-label) {
+  display: inline-block;
+}
+
+.margin-tile .theirs {
+  margin-left: 0.6rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
 }
 
 .note.ok {
@@ -1247,9 +1418,9 @@ tr.inactive .card-brand {
 }
 
 /* Écrans étroits : chaque produit de l'admin devient une fiche, sans défilement horizontal. */
-@media (max-width: 820px) {
+/* Sous cette largeur le tableau des prix devient des fiches : du prix officiel au coût, de haut en bas. */
+@media (max-width: 1279px) {
   .admin-prices,
-  .admin-prices tbody,
   .admin-prices caption {
     display: block;
   }
@@ -1262,23 +1433,26 @@ tr.inactive .card-brand {
     clip-path: inset(50%);
   }
 
-  .admin-prices tbody tr {
+  .admin-prices tbody {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-areas:
-      'name   edit'
-      'rprice iprice'
-      'rgain  igain'
-      'wprice wgain'
-      'cost   cost'
-      'retail resale';
-    gap: 0.7rem 1rem;
-    padding: 1rem;
-    border-bottom: 1px solid var(--line);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
   }
 
-  .admin-prices tbody tr:last-child {
-    border-bottom: 0;
+  /* Une fiche par produit : une ligne par façon de vendre — le prix, votre marge, la marge du client. */
+  .admin-prices tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'name     name   edit'
+      'dprice   dgain  dgain'
+      'rprice   rgain  rtheir'
+      'wprice   wgain  wtheir'
+      'official gap    cost';
+    align-content: start;
+    gap: 0.5rem 0;
+    padding: 1rem;
+    border-bottom: 1px solid var(--line);
+    border-right: 1px solid var(--line);
   }
 
   .admin-prices tbody th,
@@ -1298,9 +1472,11 @@ tr.inactive .card-brand {
   .admin-prices tbody td[data-label]::before {
     content: attr(data-label);
     display: block;
-    font-size: 0.7rem;
+    margin-bottom: 0.15rem;
+    font-size: 0.68rem;
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.05em;
+    line-height: 1.25;
     text-transform: uppercase;
     color: var(--muted);
   }
@@ -1309,46 +1485,70 @@ tr.inactive .card-brand {
     grid-area: name;
   }
 
-  .admin-prices tbody td:nth-of-type(1) {
-    grid-area: cost;
-    padding-top: 0.6rem;
-    border-top: 1px solid var(--line);
+  .admin-prices .c-official {
+    grid-area: official;
   }
 
-  .admin-prices tbody td:nth-of-type(2) {
-    grid-area: wprice;
+  .admin-prices .c-gap {
+    grid-area: gap;
   }
 
-  .admin-prices tbody td:nth-of-type(3) {
-    grid-area: wgain;
+  .admin-prices .c-dprice {
+    grid-area: dprice;
   }
 
-  .admin-prices tbody td:nth-of-type(4) {
+  .admin-prices .c-dgain {
+    grid-area: dgain;
+  }
+
+  .admin-prices .c-rprice {
     grid-area: rprice;
   }
 
-  .admin-prices tbody td:nth-of-type(5) {
+  .admin-prices .c-rgain {
     grid-area: rgain;
   }
 
-  .admin-prices tbody td:nth-of-type(6) {
-    grid-area: iprice;
+  .admin-prices .c-rtheir {
+    grid-area: rtheir;
   }
 
-  .admin-prices tbody td:nth-of-type(7) {
-    grid-area: igain;
+  .admin-prices .c-wprice {
+    grid-area: wprice;
   }
 
-  .admin-prices tbody td:nth-of-type(8) {
-    grid-area: retail;
+  .admin-prices .c-wgain {
+    grid-area: wgain;
   }
 
-  .admin-prices tbody td:nth-of-type(9) {
-    grid-area: resale;
+  .admin-prices .c-wtheir {
+    grid-area: wtheir;
+  }
+
+  .admin-prices .c-cost {
+    grid-area: cost;
+  }
+
+  /* Un filet continu au-dessus de chaque ligne. */
+  .admin-prices tbody td[data-label] {
+    padding: 0.55rem 0.5rem 0 0;
+    border-top: 1px solid var(--line);
+  }
+
+  /* Dans une colonne étroite, le pourcentage passe sous le montant. */
+  .admin-prices .margin-pill {
+    border-radius: 8px;
+    white-space: normal;
+  }
+
+  .admin-prices .gap-text small {
+    white-space: nowrap;
   }
 
   .admin-prices td.same small {
-    display: inline;
+    display: block;
+    font-size: 0.72rem;
+    line-height: 1.2;
   }
 
   .admin-prices tbody td.row-action {
@@ -1366,7 +1566,7 @@ tr.inactive .card-brand {
     font-size: 1.6rem;
   }
 
-  /* Aperçu de l'import : une fiche par parfum, les quatre prix côte à côte. */
+  /* Aperçu de l'import : une fiche par parfum, les prix sur deux rangs. */
   .import-preview,
   .import-preview tbody,
   .import-preview caption {
@@ -1383,7 +1583,7 @@ tr.inactive .card-brand {
 
   .import-preview tbody tr {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.3rem 0.5rem;
     padding: 0.7rem 0.9rem;
     border-bottom: 1px solid var(--line);
@@ -1439,6 +1639,22 @@ tr.inactive .card-brand {
   /* Bandeau du taux : les deux taux côte à côte, le reste sur une ligne. */
   .ratebar {
     padding: 0.6rem 0.8rem;
+  }
+
+  /* Tarifs de livraison : quatre zones tiennent dans la largeur. */
+  .shipping-table th,
+  .shipping-table td {
+    padding: 0.4rem 0.25rem;
+    font-size: 0.8rem;
+  }
+
+  .shipping-table thead th {
+    white-space: normal;
+    letter-spacing: 0;
+  }
+
+  .ship-cost {
+    font-size: 0.68rem;
   }
 
   .ratebar-main {

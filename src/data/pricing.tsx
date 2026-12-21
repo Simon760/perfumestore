@@ -18,6 +18,7 @@ import {
   twelveDataKeyFromDoc,
 } from '@shared/fxDoc';
 import { publishStorefronts } from '@shared/publish';
+import { SHIPPING_DOC_PATH, SHIPPING_GRID_FIELD, buildShippingRates, parseShippingGrid } from '@shared/shipping';
 import {
   AUDIENCES,
   PRICE_BOOK_PATH,
@@ -59,6 +60,8 @@ export interface Pricing {
   settings: ShopSettings;
   /** Clé Twelve Data enregistrée, vide s'il n'y en a pas. */
   twelveDataKey: string;
+  /** Grille de livraison enregistrée, telle que saisie ; vide s'il n'y en a pas. */
+  shippingGrid: string;
   /** Taux appliqué aux prix, marge de sécurité comprise. */
   rate: number | null;
   /** Vrai dès la première lecture terminée, qu'elle ait trouvé un taux ou non. */
@@ -67,14 +70,26 @@ export interface Pricing {
   sync: RateSync;
   /** Vrai si la dernière publication des prix en euros a échoué. */
   publishFailed: boolean;
+  /**
+   * Vrai si la base a refusé les tarifs de livraison (règles Firestore pas encore à jour) :
+   * les prix sont alors publiés sans eux.
+   */
+  shippingRefused: boolean;
+  /** Vrai si la base a refusé une lecture ou une écriture : ses règles de sécurité ne sont pas à jour. */
+  accessRefused: boolean;
   /** Relève le taux tout de suite, sans attendre l'intervalle. */
   refreshNow: () => void;
 }
 
 const PricingContext = createContext<Pricing | null>(null);
 
-type Source = 'fx' | 'settings' | 'book' | Audience | 'keys';
-const SOURCES: Source[] = ['fx', 'settings', 'book', ...AUDIENCES, 'keys'];
+type Source = 'fx' | 'settings' | 'book' | Audience | 'keys' | 'shipping';
+const SOURCES: Source[] = ['fx', 'settings', 'book', ...AUDIENCES, 'keys', 'shipping'];
+
+/** Vrai si la base a refusé l'opération au nom de ses règles de sécurité. */
+function isRefusal(error: unknown): boolean {
+  return (error as { code?: string } | null)?.code === 'permission-denied';
+}
 
 function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
@@ -84,10 +99,13 @@ export function AdminPricingProvider({ children }: { children: ReactNode }) {
   const [fx, setFx] = useState<FxRate | null>(null);
   const [settings, setSettings] = useState<ShopSettings>(DEFAULT_SETTINGS);
   const [twelveDataKey, setTwelveDataKey] = useState('');
+  const [shippingGrid, setShippingGrid] = useState('');
   const [ready, setReady] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [sync, setSync] = useState<RateSync>({ running: false, ranOnce: false, error: null });
   const [publishFailed, setPublishFailed] = useState(false);
+  const [shippingRefused, setShippingRefused] = useState(false);
+  const [accessRefused, setAccessRefused] = useState(false);
   const refresh = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -97,6 +115,7 @@ export function AdminPricingProvider({ children }: { children: ReactNode }) {
       fx: null as FxRate | null,
       settings: DEFAULT_SETTINGS,
       book: {} as PriceBook,
+      shippingGrid: '',
       published: { public: null, reseller: null, wholesaler: null } as Record<Audience, Storefront | null>,
       apiKey: '',
     };
@@ -107,6 +126,9 @@ export function AdminPricingProvider({ children }: { children: ReactNode }) {
     let publishing = false;
     let publishAgain = false;
     let recheck: ReturnType<typeof setTimeout> | undefined;
+    // Des règles Firestore plus anciennes refusent une liste qui porte des tarifs de livraison.
+    // Les prix passent d'abord : on publie alors sans ces tarifs, jusqu'au prochain changement de grille.
+    let withoutShipping = false;
     const lastWrite: Partial<Record<Audience, { storefront: Storefront; atMs: number }>> = {};
 
     const publish = async () => {
@@ -120,12 +142,17 @@ export function AdminPricingProvider({ children }: { children: ReactNode }) {
         do {
           publishAgain = false;
           await publishStorefronts({
-            load: async () => ({
-              fx: live.fx,
-              settings: live.settings,
-              book: live.book,
-              published: { ...live.published },
-            }),
+            load: async () => {
+              // Une grille à corriger n'est pas publiée : la boutique n'annonce alors aucun tarif.
+              const { cost } = parseShippingGrid(live.shippingGrid);
+              return {
+                fx: live.fx,
+                settings: live.settings,
+                book: live.book,
+                shipping: cost && !withoutShipping ? buildShippingRates(cost) : null,
+                published: { ...live.published },
+              };
+            },
             save: async (audience, storefront) => {
               // Garde-fou : jamais deux écritures identiques coup sur coup, quoi qu'il arrive.
               const last = lastWrite[audience];
@@ -135,16 +162,31 @@ export function AdminPricingProvider({ children }: { children: ReactNode }) {
                 return;
               }
               lastWrite[audience] = { storefront, atMs: Date.now() };
-              await setDoc(doc(db, STOREFRONT_PATHS[audience]), {
-                ...storefrontToDoc(storefront, (ms) => Timestamp.fromMillis(ms)),
-                publishedAt: Timestamp.now(),
-              });
+              const write = (list: Storefront) =>
+                setDoc(doc(db, STOREFRONT_PATHS[audience]), {
+                  ...storefrontToDoc(list, (ms) => Timestamp.fromMillis(ms)),
+                  publishedAt: Timestamp.now(),
+                });
+              try {
+                await write(storefront);
+              } catch (error) {
+                if (!storefront.shipping || !isRefusal(error)) throw error;
+                await write({ ...storefront, shipping: null });
+                withoutShipping = true;
+                if (!stopped) setShippingRefused(true);
+              }
             },
           });
         } while (publishAgain && !stopped);
-        if (!stopped) setPublishFailed(false);
-      } catch {
-        if (!stopped) setPublishFailed(true);
+        if (!stopped) {
+          setPublishFailed(false);
+          setAccessRefused(false);
+        }
+      } catch (error) {
+        if (!stopped) {
+          setPublishFailed(true);
+          if (isRefusal(error)) setAccessRefused(true);
+        }
       } finally {
         publishing = false;
       }
@@ -197,6 +239,14 @@ export function AdminPricingProvider({ children }: { children: ReactNode }) {
 
     // --- Lecture en direct -------------------------------------------------
     let started = false;
+    const proceed = () => {
+      if (!allLoaded()) return;
+      if (!started) {
+        started = true;
+        void cycle(false);
+      }
+      void publish();
+    };
     const watch = (path: string, source: Source, apply: (data: unknown) => void) =>
       onSnapshot(
         doc(db, path),
@@ -207,15 +257,19 @@ export function AdminPricingProvider({ children }: { children: ReactNode }) {
           if (snap.metadata.fromCache && !loaded.has(source)) return;
           loaded.add(source);
           apply(snap.data());
-          if (!allLoaded()) return;
-          if (!started) {
-            started = true;
-            void cycle(false);
-          }
-          void publish();
+          proceed();
         },
-        () => {
-          if (!stopped) setPublishFailed(true);
+        (error) => {
+          if (stopped) return;
+          setPublishFailed(true);
+          if (!isRefusal(error)) return;
+          setAccessRefused(true);
+          // Une liste de prix que des règles plus anciennes ne laissent pas lire ne retient pas
+          // les autres : le taux est relevé et les listes lisibles restent publiées.
+          if ((AUDIENCES as readonly string[]).includes(source)) {
+            loaded.add(source);
+            proceed();
+          }
         },
       );
 
@@ -243,6 +297,17 @@ export function AdminPricingProvider({ children }: { children: ReactNode }) {
           live.published[audience] = storefrontFromDoc(data);
         }),
       ),
+      watch(SHIPPING_DOC_PATH, 'shipping', (data) => {
+        const grid = (data as Record<string, unknown> | undefined)?.[SHIPPING_GRID_FIELD];
+        const next = typeof grid === 'string' ? grid : '';
+        // Une grille modifiée est proposée de nouveau à la base.
+        if (next !== live.shippingGrid) {
+          withoutShipping = false;
+          setShippingRefused(false);
+        }
+        live.shippingGrid = next;
+        setShippingGrid(live.shippingGrid);
+      }),
       watch(KEYS_DOC_PATH, 'keys', (data) => {
         const before = live.apiKey;
         live.apiKey = twelveDataKeyFromDoc(data);
@@ -281,14 +346,17 @@ export function AdminPricingProvider({ children }: { children: ReactNode }) {
       fx,
       settings,
       twelveDataKey,
+      shippingGrid,
       rate: fx ? appliedRate(fx.rate, settings.marginPct) : null,
       ready,
       nowMs,
       sync,
       publishFailed,
+      shippingRefused,
+      accessRefused,
       refreshNow: () => refresh.current(),
     }),
-    [fx, settings, twelveDataKey, ready, nowMs, sync, publishFailed],
+    [fx, settings, twelveDataKey, shippingGrid, ready, nowMs, sync, publishFailed, shippingRefused, accessRefused],
   );
 
   return <PricingContext.Provider value={value}>{children}</PricingContext.Provider>;
