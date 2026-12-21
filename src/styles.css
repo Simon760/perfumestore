@@ -1,0 +1,1257 @@
+:root {
+  --bg: #faf8f4;
+  --surface: #ffffff;
+  --ink: #1f1b16;
+  --muted: #6b6258;
+  --line: #e4ddd2;
+  --line-strong: #b9ad9c;
+  --accent: #5b4322;
+  --accent-ink: #ffffff;
+  --accent-soft: #f3ede3;
+  --ok: #1f6b45;
+  --ok-bg: #e8f4ec;
+  --warn: #8a5a00;
+  --danger: #a3261d;
+  --danger-bg: #fdecea;
+  --note-bg: #f1ece3;
+  --radius: 10px;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+.brand {
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+h1 {
+  font-size: 1.9rem;
+  margin: 0;
+}
+
+h2 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+h3 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Chiffres à largeur fixe : un prix qui change ne fait rien bouger autour de lui. */
+.price,
+.num,
+dd,
+.line-total,
+.converted,
+.margin-tile {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Petit libellé au-dessus d'un montant : dit toujours de quel prix il s'agit. */
+.price-main dt,
+.rate-stat dt,
+.tile-label,
+legend {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  padding: 0.9rem clamp(1rem, 4vw, 2.5rem);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  font-size: 1.35rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+}
+
+nav a {
+  color: var(--ink);
+  text-decoration: none;
+  padding: 0.35rem 0;
+  border-bottom: 2px solid transparent;
+}
+
+nav a.active {
+  border-bottom-color: var(--accent);
+}
+
+.badge {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-left: 0.35em;
+  padding: 0 0.4em;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+main {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 1.75rem clamp(1rem, 4vw, 2.5rem) 4rem;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+}
+
+.tag {
+  margin: 0;
+  padding: 0.15rem 0.7rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* Mention du taux : discrète, toujours à la même place. */
+.rate-mention {
+  margin: 0.4rem 0 1.5rem;
+  min-height: 1.5rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.rate-mention summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.rate-mention p {
+  max-width: 62ch;
+  margin: 0.4rem 0 0;
+}
+
+/* Boutons */
+button,
+.button {
+  display: inline-block;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+button.link {
+  padding: 0.35rem 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 400;
+  text-decoration: underline;
+}
+
+button.link.danger {
+  color: var(--danger);
+}
+
+.whatsapp {
+  padding: 0.85rem 1rem;
+  border-color: var(--ok);
+  background: var(--ok);
+  font-size: 1.05rem;
+}
+
+button.step {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border-color: var(--line-strong);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Catalogue */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
+  gap: 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.card-brand {
+  display: block;
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.card h2 {
+  margin: 0.15rem 0 1rem;
+  font-size: 1.2rem;
+}
+
+.size {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 0.85rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+dl,
+dd {
+  margin: 0;
+}
+
+.price-block {
+  margin-bottom: 1rem;
+}
+
+.price {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+/* Une ligne « libellé … montant » : le montant ne passe jamais à la ligne. */
+.price-ref,
+.resale > div,
+.recap dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.price-ref dd,
+.resale dd,
+.recap dd {
+  white-space: nowrap;
+}
+
+.price-ref {
+  margin-top: 0.45rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* Ce que le revendeur peut en tirer : mis à part, en vert. */
+.resale {
+  margin-bottom: 1rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 8px;
+  background: var(--ok-bg);
+  font-size: 0.9rem;
+}
+
+/* Si une marge à quatre chiffres ne tient pas, le montant passe dessous, aligné à droite. */
+.resale > div {
+  flex-wrap: wrap;
+  gap: 0 0.6rem;
+}
+
+.resale > div + div {
+  margin-top: 0.15rem;
+}
+
+.resale dt {
+  white-space: nowrap;
+}
+
+.resale dd {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.gain dt,
+.gain dd {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.gain dd span {
+  font-size: 0.9em;
+  font-weight: 400;
+}
+
+.buy {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+
+.buy > button:not(.step) {
+  width: 100%;
+}
+
+.in-cart-count {
+  flex: 1;
+  margin: 0;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+/* Panier */
+.cart-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22rem;
+  gap: 1.5rem;
+  align-items: start;
+  margin-top: 1.25rem;
+}
+
+.cart-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.cart-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(7rem, auto);
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  padding: 1rem 1.1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.cart-line:last-child {
+  border-bottom: 0;
+}
+
+.cart-line h2 {
+  margin: 0.1rem 0 0.2rem;
+  font-size: 1.1rem;
+}
+
+.unit-price {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.cart-line-qty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.cart-line-qty .link {
+  font-size: 0.85rem;
+}
+
+.cart-line-total {
+  text-align: right;
+}
+
+.line-total {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.line-gain {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ok);
+  white-space: nowrap;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.stepper button.step {
+  border: 0;
+  border-radius: 0;
+}
+
+.stepper .qty {
+  width: 3.25rem;
+  height: 2.75rem;
+  padding: 0 0.2rem;
+  border: 0;
+  border-inline: 1px solid var(--line);
+  border-radius: 0;
+  font-weight: 600;
+  text-align: center;
+}
+
+.stepper :focus-visible {
+  outline-offset: -2px;
+}
+
+.recap {
+  position: sticky;
+  top: 1rem;
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.recap dl > div {
+  padding: 0.25rem 0;
+  color: var(--muted);
+}
+
+.recap dl > .recap-total {
+  margin-top: 0.35rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.recap-total dt {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.recap dl > .gain {
+  margin-top: 0.4rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--ok-bg);
+}
+
+.order {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.disclaimer {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.recap .rate-mention {
+  margin: 0;
+  min-height: 0;
+  text-align: center;
+}
+
+.recap .rate-mention summary {
+  margin: 0 auto;
+  text-wrap: balance;
+}
+
+.recap .rate-mention p {
+  text-align: left;
+}
+
+.recap > .link {
+  justify-self: center;
+}
+
+.message-preview {
+  font-size: 0.9rem;
+}
+
+.message-preview summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.message-preview pre {
+  margin: 0.6rem 0 0;
+  padding: 0.8rem;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+/* Tableaux */
+.table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+caption {
+  padding: 0.7rem 0.9rem;
+  text-align: left;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+th,
+td {
+  padding: 0.65rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+thead th {
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+tbody th {
+  font-weight: 600;
+}
+
+.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Formulaires */
+.form {
+  display: grid;
+  gap: 1rem;
+}
+
+.form.narrow {
+  max-width: 24rem;
+  margin: 0 auto;
+}
+
+label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+label.inline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 400;
+}
+
+label .muted,
+label .warn {
+  font-weight: 400;
+}
+
+input,
+select {
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+input[type='checkbox'] {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--accent);
+}
+
+input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.error,
+.negative {
+  color: var(--danger);
+}
+
+.warn {
+  color: var(--warn);
+  font-size: 0.875rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+}
+
+fieldset {
+  display: grid;
+  gap: 0.9rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+legend {
+  padding: 0 0.4rem;
+  color: var(--accent);
+}
+
+fieldset > .muted {
+  margin: 0;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+/* Champ avec son unité : on voit toujours dans quelle monnaie on saisit. */
+.with-unit {
+  position: relative;
+  display: block;
+}
+
+.with-unit input {
+  width: 100%;
+  padding-right: 3.4rem;
+}
+
+.with-unit .unit {
+  position: absolute;
+  top: 50%;
+  right: 0.75rem;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* Admin */
+main:has(.admin) {
+  max-width: 1440px;
+}
+
+.admin section {
+  margin-top: 2.5rem;
+}
+
+.admin h1 {
+  margin-top: 1.25rem;
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.admin section > h2 {
+  margin-bottom: 0.9rem;
+}
+
+.admin section > .muted {
+  margin: 0.6rem 0;
+}
+
+.ratebar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin: -0.75rem 0 0;
+  padding: 0.75rem 1.1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 2px 10px rgb(31 27 22 / 0.06);
+}
+
+.ratebar p {
+  margin: 0;
+}
+
+.ratebar-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 2.25rem;
+}
+
+.rate-stat dd {
+  white-space: nowrap;
+}
+
+.rate-stat strong {
+  font-size: 1.3rem;
+}
+
+.rate-stat.applied strong {
+  color: var(--accent);
+}
+
+.rate-source dd {
+  line-height: 1.95rem;
+}
+
+.rate-state {
+  margin-left: auto;
+  align-self: center;
+}
+
+.rate-state dd {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.ratebar .refresh {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.ratebar .refresh:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.pill {
+  display: inline-block;
+  padding: 0.15rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: var(--note-bg);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pill.fresh {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.pill.stale {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.alert,
+.note {
+  margin-top: 0.6rem !important;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+
+.alert {
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.note {
+  background: var(--note-bg);
+  color: var(--muted);
+}
+
+/* Tableau des prix : trois familles de colonnes, séparées par un filet. */
+.admin-prices th,
+.admin-prices td {
+  padding: 0.7rem 0.75rem;
+}
+
+.admin-prices .groups th {
+  padding-block: 0.45rem;
+  border-bottom: 0;
+  background: var(--accent-soft);
+  color: var(--accent);
+  text-align: center;
+}
+
+.admin-prices .groups td {
+  border-bottom: 0;
+}
+
+.admin-prices .group {
+  border-left: 1px solid var(--line);
+}
+
+.admin-prices tbody th {
+  min-width: 11rem;
+}
+
+.product-name {
+  display: block;
+}
+
+.hidden-badge {
+  display: inline-block;
+  margin-top: 0.2rem;
+  padding: 0 0.55rem;
+  border-radius: 999px;
+  background: var(--note-bg);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+tr.inactive td:not(.row-action),
+tr.inactive .product-name,
+tr.inactive .card-brand {
+  opacity: 0.55;
+}
+
+.admin-prices td.cost {
+  color: var(--muted);
+}
+
+.admin-prices td.sale {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.margin-pill {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.margin-pill small {
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.margin-pill.negative {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.legend {
+  margin: 0.75rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.legend strong {
+  color: var(--ink);
+}
+
+/* Formulaire produit */
+.product-form {
+  gap: 1.1rem;
+  margin-bottom: 1.25rem;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.price-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 0.75rem;
+}
+
+.price-row {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.8rem;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.converted {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.6rem;
+  margin: 0;
+}
+
+.converted strong {
+  font-size: 1.35rem;
+}
+
+.margin-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.margin-tile {
+  margin: 0;
+  padding: 0.5rem 0.85rem;
+  border-radius: 8px;
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.margin-tile .tile-label {
+  display: block;
+  color: inherit;
+}
+
+.margin-tile strong {
+  font-size: 1.15rem;
+}
+
+.margin-tile.negative {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.settings {
+  max-width: 36rem;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.settings .note {
+  margin: 0 !important;
+}
+
+/* Écrans moyens : le récapitulatif passe sous les lignes du panier. */
+@media (max-width: 900px) {
+  .cart-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .recap {
+    position: static;
+  }
+}
+
+/* Écrans étroits : chaque produit de l'admin devient une fiche, sans défilement horizontal. */
+@media (max-width: 820px) {
+  .admin-prices,
+  .admin-prices tbody,
+  .admin-prices caption {
+    display: block;
+  }
+
+  .admin-prices thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .admin-prices tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      'name   edit'
+      'rprice iprice'
+      'rgain  igain'
+      'cost   cost'
+      'retail resale';
+    gap: 0.7rem 1rem;
+    padding: 1rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .admin-prices tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .admin-prices tbody th,
+  .admin-prices tbody td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .admin-prices .group {
+    border-left: 0;
+  }
+
+  .admin-prices tbody td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .admin-prices tbody th {
+    grid-area: name;
+  }
+
+  .admin-prices tbody td:nth-of-type(1) {
+    grid-area: cost;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--line);
+  }
+
+  .admin-prices tbody td:nth-of-type(2) {
+    grid-area: rprice;
+  }
+
+  .admin-prices tbody td:nth-of-type(3) {
+    grid-area: rgain;
+  }
+
+  .admin-prices tbody td:nth-of-type(4) {
+    grid-area: iprice;
+  }
+
+  .admin-prices tbody td:nth-of-type(5) {
+    grid-area: igain;
+  }
+
+  .admin-prices tbody td:nth-of-type(6) {
+    grid-area: retail;
+  }
+
+  .admin-prices tbody td:nth-of-type(7) {
+    grid-area: resale;
+  }
+
+  .admin-prices tbody td.row-action {
+    grid-area: edit;
+    text-align: right;
+  }
+
+  .admin-prices td.sale {
+    font-size: 1.35rem;
+  }
+}
+
+@media (max-width: 560px) {
+  h1 {
+    font-size: 1.6rem;
+  }
+
+  /* Ligne du panier : le nom en haut, la quantité et le total dessous. */
+  .cart-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'name name'
+      'qty  total';
+    padding: 0.9rem;
+  }
+
+  .cart-line-name {
+    grid-area: name;
+  }
+
+  .cart-line-qty {
+    grid-area: qty;
+    flex-direction: row;
+    gap: 0.9rem;
+  }
+
+  .cart-line-total {
+    grid-area: total;
+  }
+
+  /* Bandeau du taux : les deux taux côte à côte, le reste sur une ligne. */
+  .ratebar {
+    padding: 0.6rem 0.8rem;
+  }
+
+  .ratebar-main {
+    align-items: flex-start;
+    gap: 0.35rem 1rem;
+  }
+
+  /* Comptes : l'adresse sur une ligne, le nom et le rôle dessous. */
+  .accounts thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .accounts,
+  .accounts tbody {
+    display: block;
+  }
+
+  .accounts tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.4rem 1rem;
+    padding: 0.8rem 0.9rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .accounts tr:last-child {
+    border-bottom: 0;
+  }
+
+  .accounts th,
+  .accounts td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+
+  .accounts th {
+    grid-column: 1 / -1;
+    overflow-wrap: anywhere;
+  }
+
+  .rate-stat {
+    flex: 1 1 40%;
+  }
+
+  .rate-stat strong {
+    font-size: 1.1rem;
+  }
+
+  .rate-stat dt {
+    font-size: 0.66rem;
+  }
+
+  .rate-stat.applied dd {
+    white-space: normal;
+  }
+
+  .rate-margin {
+    display: block;
+  }
+
+  .rate-source {
+    flex: 1 1 auto;
+    font-size: 0.85rem;
+  }
+
+  /* Le bandeau reste collé en haut : sur téléphone il ne garde que l'essentiel, l'état est dans la pastille. */
+  .rate-source dt,
+  .rate-age,
+  .closed-note {
+    display: none;
+  }
+
+  .rate-source dd {
+    line-height: inherit;
+    white-space: normal;
+  }
+
+  .rate-state {
+    margin-left: 0;
+  }
+}

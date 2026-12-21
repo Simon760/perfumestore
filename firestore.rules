@@ -1,0 +1,85 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return signedIn() && role() == 'admin';
+    }
+
+    function isReseller() {
+      return signedIn() && role() in ['reseller', 'admin'];
+    }
+
+    // Il n'y a pas de serveur : c'est le tableau de bord de l'admin qui relève le
+    // taux et publie les prix en euros. Personne d'autre ne peut écrire ici.
+
+    // Prix en euros de la boutique, déjà convertis. Aucun montant en AED.
+    match /storefront/public {
+      allow read: if true;
+      allow create, update: if isAdmin() && isStorefront();
+    }
+    match /storefront/reseller {
+      allow read: if isReseller();
+      allow create, update: if isAdmin() && isStorefront();
+    }
+
+    // Liste fermée des champs : rien d'autre qu'une liste de prix en euros ne s'y glisse.
+    function isStorefront() {
+      return request.resource.data.keys().hasOnly(['rate', 'asOf', 'sourceLabel', 'whatsappNumber', 'prices', 'publishedAt'])
+        && request.resource.data.rate is number
+        && request.resource.data.rate > 0
+        && request.resource.data.asOf is timestamp
+        && request.resource.data.prices is map;
+    }
+
+    // Taux EUR/AED de marché et état de sa mise à jour : admin seulement.
+    match /fx/{document} {
+      allow read, write: if isAdmin();
+    }
+
+    // Prix saisis en AED (fournisseur, revendeur, particulier) dans private/prices,
+    // clé Twelve Data dans private/keys : admin seulement.
+    match /private/{document} {
+      allow read, write: if isAdmin();
+    }
+
+    // Réglages : marge de sécurité, intervalle, numéro WhatsApp. Admin seulement.
+    match /settings/shop {
+      allow read: if isAdmin();
+      allow write: if isAdmin()
+        && request.resource.data.keys().hasOnly(['marginPct', 'fxIntervalMinutes', 'whatsappNumber'])
+        && request.resource.data.marginPct is number
+        && request.resource.data.marginPct >= 0
+        && request.resource.data.marginPct <= 20
+        && request.resource.data.fxIntervalMinutes in [1, 2, 5, 10, 15, 30, 60]
+        && request.resource.data.whatsappNumber is string;
+    }
+
+    // Fiche produit publique. La liste des champs est fermée : un prix en AED ne peut pas s'y glisser.
+    match /products/{productId} {
+      allow read: if resource.data.active == true || isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['brand', 'name', 'sizeMl', 'active', 'retailEur']);
+      allow delete: if isAdmin();
+    }
+
+    // Comptes : chacun lit le sien et le crée comme simple client ; seul l'admin change un rôle.
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'name', 'role'])
+        && request.resource.data.role == 'customer';
+      allow update, delete: if isAdmin();
+    }
+  }
+}
