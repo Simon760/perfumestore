@@ -5,12 +5,18 @@ import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 const env = import.meta.env;
 const useEmulators = env.VITE_USE_EMULATORS === '1';
 
-const app = initializeApp({
-  apiKey: env.VITE_FIREBASE_API_KEY || 'demo-key',
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || undefined,
-  projectId: env.VITE_FIREBASE_PROJECT_ID || 'demo-perfumestore',
-  appId: env.VITE_FIREBASE_APP_ID || undefined,
-});
+// Sur les émulateurs, toujours le projet de démonstration : un essai en local ne
+// doit jamais dépendre du vrai projet, même quand sa configuration est renseignée.
+const app = initializeApp(
+  useEmulators
+    ? { apiKey: 'demo-key', projectId: 'demo-perfumestore' }
+    : {
+        apiKey: env.VITE_FIREBASE_API_KEY || 'demo-key',
+        authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || undefined,
+        projectId: env.VITE_FIREBASE_PROJECT_ID || 'demo-perfumestore',
+        appId: env.VITE_FIREBASE_APP_ID || undefined,
+      },
+);
 
 export const auth = getAuth(app);
 export const db = getFirestore(app);

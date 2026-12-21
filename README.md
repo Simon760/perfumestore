@@ -170,8 +170,47 @@ l'adapter si vous retenez ce choix.
 
 ## Mise en route
 
-Il faut Node 22.12 ou plus récent et un projet Firebase, plan gratuit (Spark),
-avec Firestore, Authentication (e-mail et mot de passe) et Hosting.
+Il faut un projet Firebase, plan gratuit (Spark), avec Firestore et
+Authentication (e-mail et mot de passe).
+
+### Mise en ligne par GitHub Pages
+
+GitHub publie le site à chaque modification de la branche `main`
+(`.github/workflows/pages.yml`) : tests, construction, puis mise en ligne à
+l'adresse `https://<compte>.github.io/<dépôt>/`. Rien à installer. À faire une
+fois :
+
+1. **Activer Pages.** Dans le dépôt : Settings > Pages > Build and deployment >
+   Source : « GitHub Actions ».
+2. **Brancher Firebase.** Remplir `.env.production` avec les quatre valeurs de la
+   console Firebase (Paramètres du projet > Vos applications). Elles ne sont pas
+   secrètes : elles partent de toute façon dans le code envoyé aux navigateurs.
+   Tant qu'elles manquent, la mise en ligne s'arrête avec un message qui le dit.
+3. **Publier les règles de sécurité.** Console Firebase > Firestore > Règles :
+   coller le contenu de `firestore.rules`, puis « Publier ». GitHub Pages ne
+   publie que le site : c'est à refaire quand ce fichier change. Depuis un
+   ordinateur, la commande équivalente :
+
+```bash
+npx firebase deploy --only firestore:rules
+```
+
+Une demande de fusion vers `main` lance les tests et la construction, sans mise
+en ligne.
+
+GitHub Pages n'a pas de règle de réécriture : la construction copie donc la page
+du site sous `panier.html`, `connexion.html` et `admin.html`, pour que ces
+adresses répondent quand on les ouvre directement, et sous `404.html` pour toute
+autre adresse. Une page ajoutée dans `src/App.tsx` s'ajoute aussi à cette liste,
+dans le fichier de publication.
+
+**Nom de domaine à soi.** Le déclarer dans Settings > Pages, puis créer la
+variable de dépôt `SITE_BASE` avec la valeur `/` (Settings > Secrets and
+variables > Actions > Variables) : le site n'est plus rangé sous `/<dépôt>/`.
+
+### Autre possibilité : Firebase Hosting
+
+Avec Node 22.12 ou plus récent, depuis un ordinateur :
 
 ```bash
 npm install
@@ -185,12 +224,14 @@ npx firebase login
 npx firebase use --add
 ```
 
-Copiez `.env.example` en `.env.local` et collez-y la configuration web du projet.
-Puis déployez le site et les règles :
+`.env.production` rempli comme ci-dessus, cette commande déploie le site et les
+règles :
 
 ```bash
 npm run deploy
 ```
+
+### Après la première mise en ligne
 
 **Premier admin.** Créez votre compte sur le site (page Connexion), puis, dans la
 console Firebase, ouvrez Firestore, document `users/<votre uid>`, et passez le
@@ -207,7 +248,12 @@ chaque page de boutique ouverte relit un document par minute.
 
 ## Travailler en local
 
-L'émulateur Firebase demande Java 25 ou plus récent.
+Il faut Node 22.12 ou plus récent, et Java 25 ou plus récent pour l'émulateur
+Firebase.
+
+```bash
+npm install
+```
 
 ```bash
 npm run emulators
@@ -256,7 +302,8 @@ réglages, un visiteur ne lit pas les prix revendeur.
 | `shared/` | Calculs purs : conversion, marges, listes de prix, sources du taux, logique de relevé et de publication, horaires de marché, message WhatsApp |
 | `src/` | Le site : catalogue, panier, connexion, admin (qui relève le taux et publie les prix) |
 | `firestore.rules` | Qui lit et écrit quoi |
-| `scripts/` | Données de démonstration pour l'émulateur |
+| `scripts/` | Données de démonstration pour l'émulateur, vérification de la configuration avant mise en ligne |
+| `.github/workflows/pages.yml` | Publication du site sur GitHub Pages |
 
 Données Firestore :
 

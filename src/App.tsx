@@ -30,9 +30,13 @@ function Shell() {
   );
 }
 
+// Adresse du site : « / » sur un domaine à soi, « /perfumestore/ » sur GitHub Pages.
+// Vite la fixe à la construction (option --base) ; le routeur en retire la barre finale.
+const basename = import.meta.env.BASE_URL.replace(/\/+$/, '') || undefined;
+
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={basename}>
       <AuthProvider>
         <CartProvider>
           <Shell />
