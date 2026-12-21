@@ -1,5 +1,5 @@
 /** Sources du taux. Chacune rend une cotation EUR/AED ou lève une erreur lisible. */
-import { AED_PER_USD_PEG, type FxSourceId } from '../../shared/fx';
+import { AED_PER_USD_PEG, type FxSourceId } from './fx';
 
 export interface Quote {
   /** AED pour 1 EUR. */
@@ -26,30 +26,37 @@ export function isPlausibleEurAed(rate: number): boolean {
   return Number.isFinite(rate) && rate > 0.5 * AED_PER_USD_PEG && rate < 2.5 * AED_PER_USD_PEG;
 }
 
-/** GET avec délai maximal. Ne met jamais l'URL (donc la clé) dans un message d'erreur. */
+/**
+ * GET avec délai maximal. Ne met jamais l'URL (donc la clé) dans un message d'erreur.
+ * Marche dans le navigateur comme sous Node.
+ */
 export function httpGet(timeoutMs = 8000): HttpGet {
   return async (url) => {
-    let response: Response;
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), timeoutMs);
     try {
-      response = await fetch(url, {
-        headers: { accept: 'application/json' },
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch (err) {
-      const e = err as { name?: string; cause?: { code?: string } };
-      if (e.name === 'TimeoutError' || e.name === 'AbortError') {
-        throw new Error(`pas de réponse en ${Math.round(timeoutMs / 1000)} s`);
+      let response: Response;
+      let text: string;
+      try {
+        response = await fetch(url, { headers: { accept: 'application/json' }, signal: abort.signal });
+        text = await response.text();
+      } catch (err) {
+        const e = err as { name?: string; cause?: { code?: string } };
+        if (abort.signal.aborted || e.name === 'TimeoutError' || e.name === 'AbortError') {
+          throw new Error(`pas de réponse en ${Math.round(timeoutMs / 1000)} s`);
+        }
+        throw new Error(`service injoignable${e.cause?.code ? ` (${e.cause.code})` : ''}`);
       }
-      throw new Error(`réseau injoignable${e.cause?.code ? ` (${e.cause.code})` : ''}`);
+      let body: unknown = null;
+      try {
+        body = JSON.parse(text);
+      } catch {
+        // corps non JSON : body reste null
+      }
+      return { status: response.status, body };
+    } finally {
+      clearTimeout(timer);
     }
-    const text = await response.text();
-    let body: unknown = null;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      // corps non JSON : body reste null
-    }
-    return { status: response.status, body };
   };
 }
 

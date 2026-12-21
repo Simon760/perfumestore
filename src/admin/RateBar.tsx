@@ -6,25 +6,51 @@ import { usePricing } from '../data/pricing';
 
 /** Bandeau du taux courant, toujours visible en haut de l'admin. */
 export function RateBar() {
-  const { fx, settings, rate, ready, nowMs } = usePricing();
+  const { fx, settings, rate, ready, nowMs, sync, publishFailed, refreshNow } = usePricing();
 
   if (!ready) return <div className="ratebar" aria-busy="true">Lecture du taux…</div>;
+  // État du relevé en cours, pour les essais automatiques.
+  const syncState = sync.running ? 'running' : sync.ranOnce ? 'done' : 'waiting';
+
+  const refreshButton = (label: string) => (
+    <button
+      type="button"
+      className="link refresh"
+      onClick={refreshNow}
+      disabled={sync.running}
+      aria-label={`${label} le taux`}
+      data-testid="refresh-rate"
+    >
+      {label}
+    </button>
+  );
+
   if (!fx || rate === null) {
     return (
-      <div className="ratebar">
-        <p className="alert" role="alert">
-          Aucun taux enregistré. La tâche serveur n'a pas encore tourné : les prix en euros ne peuvent pas s'afficher.
-        </p>
+      <div className="ratebar" data-testid="ratebar" data-sync={syncState}>
+        {sync.ranOnce && !sync.running && sync.error ? (
+          <p className="alert" role="alert" data-testid="no-rate">
+            Le taux n'a pas pu être récupéré, les prix en euros ne peuvent pas s'afficher. Détail : {sync.error}.
+            Nouvel essai dans une minute. {refreshButton('Réessayer')}
+          </p>
+        ) : (
+          <p aria-busy="true" data-testid="no-rate">
+            Récupération du taux EUR/AED…
+          </p>
+        )}
       </div>
     );
   }
 
   const fresh = freshness(fx.asOfMs, nowMs);
+  // À l'ouverture, un taux ancien est d'abord relevé : pas d'alerte tant que ce premier relevé n'a pas répondu.
+  const pending = fresh.state === 'stale' && (!sync.ranOnce || sync.running);
+  const stale = fresh.state === 'stale' && !pending;
   const onFallback = DAILY_SOURCES.includes(fx.source);
   const number = (n: number) => String(n).replace('.', ',');
 
   return (
-    <div className="ratebar" data-testid="ratebar">
+    <div className="ratebar" data-testid="ratebar" data-sync={syncState}>
       <dl className="ratebar-main">
         <div className="rate-stat">
           <dt>Taux du marché</dt>
@@ -50,15 +76,19 @@ export function RateBar() {
         </div>
         <div className="rate-state">
           <dt className="sr-only">État du taux</dt>
-          <dd className={`pill ${fresh.state}`} data-testid="rate-status">
-            {fresh.state === 'fresh' && 'À jour'}
-            {fresh.state === 'stale' && 'Plus de 30 min'}
-            {fresh.state === 'market-closed' && 'Marché fermé'}
+          <dd>
+            <span className={`pill ${pending ? 'pending' : fresh.state}`} data-testid="rate-status">
+              {pending && 'Actualisation…'}
+              {fresh.state === 'fresh' && 'À jour'}
+              {stale && 'Plus de 30 min'}
+              {fresh.state === 'market-closed' && 'Marché fermé'}
+            </span>
+            {refreshButton('Actualiser')}
           </dd>
         </div>
       </dl>
 
-      {fresh.state === 'stale' && (
+      {stale && (
         <p className="alert" role="alert" data-testid="stale-alert">
           Le taux a plus de 30 minutes ({formatAge(fresh.ageMs)}). Le site continue d'afficher les prix avec ce
           dernier taux connu.
@@ -67,8 +97,8 @@ export function RateBar() {
       {fresh.state === 'market-closed' && (
         <p className="note closed-note">Le marché des changes est fermé : le taux ne bouge pas, c'est normal.</p>
       )}
-      {fx.lastError && (
-        <p className={fresh.state === 'stale' ? 'alert' : 'note'}>
+      {fx.lastError && !pending && (
+        <p className={stale ? 'alert' : 'note'} data-testid="rate-error">
           Dernière tentative à {formatClock(fx.lastAttemptMs)} en échec
           {fx.consecutiveFailures > 1 ? ` (${fx.consecutiveFailures} de suite)` : ''} : {fx.lastError}
         </p>
@@ -78,6 +108,11 @@ export function RateBar() {
           Taux de secours : EUR/USD {fx.derivedFromEurUsd ? number(fx.derivedFromEurUsd) : ''} ×{' '}
           {number(AED_PER_USD_PEG)}, le taux de référence de la BCE, publié une fois par jour ouvré.
           {fx.primaryError ? ` Twelve Data n'a pas servi : ${fx.primaryError.replace(/\.$/, '')}.` : ''}
+        </p>
+      )}
+      {publishFailed && (
+        <p className="alert" role="alert" data-testid="publish-error">
+          Les prix en euros n'ont pas pu être publiés sur la boutique. Vérifiez la connexion de cet appareil.
         </p>
       )}
     </div>

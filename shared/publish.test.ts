@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, type FxRate } from '../../shared/fx';
-import type { Audience, PriceBook, Storefront } from '../../shared/storefront';
+import { DEFAULT_SETTINGS, type FxRate } from './fx';
+import type { Audience, PriceBook, Storefront } from './storefront';
 import { publishStorefronts, type PublishStore } from './publish';
 
 const asOfMs = new Date('2026-12-16T13:32:00Z').getTime();

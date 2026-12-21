@@ -7,14 +7,12 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit && npm --prefix functions run typecheck",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:rules": "firebase emulators:exec --only firestore --project demo-perfumestore \"vitest run --config vitest.rules.config.ts\"",
-    "emulators": "npm --prefix functions run bundle && firebase emulators:start --project demo-perfumestore --only auth,firestore,functions,pubsub",
+    "emulators": "firebase emulators:start --project demo-perfumestore --only auth,firestore",
     "seed": "node scripts/seed-emulator.mjs",
-    "tick": "node scripts/tick-emulator.mjs",
-    "deploy": "npm run build && firebase deploy",
-    "fx:check": "npm --prefix functions run fx:check"
+    "deploy": "npm run build && firebase deploy"
   },
   "dependencies": {
     "firebase": "^13.5.1",

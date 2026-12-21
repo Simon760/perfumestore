@@ -1,9 +1,9 @@
 /**
  * Publie les prix en euros que lit la boutique.
- * Le serveur convertit les AED saisis par l'admin avec le taux du moment et
- * n'écrit que le résultat : aucun montant en AED n'est mis à la portée d'un client.
+ * Le tableau de bord de l'admin convertit les AED saisis avec le taux du moment
+ * et n'écrit que le résultat : aucun montant en AED n'est mis à la portée d'un client.
  */
-import type { FxRate, ShopSettings } from '../../shared/fx';
+import type { FxRate, ShopSettings } from './fx';
 import {
   AUDIENCES,
   buildStorefront,
@@ -11,7 +11,7 @@ import {
   type Audience,
   type PriceBook,
   type Storefront,
-} from '../../shared/storefront';
+} from './storefront';
 
 export interface PublishStore {
   load(): Promise<{

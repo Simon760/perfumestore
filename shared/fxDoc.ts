@@ -6,6 +6,14 @@ import { FX_PAIR, FX_SOURCE_LABELS, type FxRate, type FxSourceId } from './fx';
 
 export const FX_DOC_PATH = 'fx/current';
 export const SETTINGS_DOC_PATH = 'settings/shop';
+/** Clé Twelve Data : dans un document que seul l'admin peut lire, jamais dans le code du site. */
+export const KEYS_DOC_PATH = 'private/keys';
+export const TWELVE_DATA_KEY_FIELD = 'twelveData';
+
+export function twelveDataKeyFromDoc(data: unknown): string {
+  const value = (data as Record<string, unknown> | undefined)?.[TWELVE_DATA_KEY_FIELD];
+  return typeof value === 'string' ? value.trim() : '';
+}
 
 function millis(value: unknown): number | null {
   if (typeof value === 'number' && Number.isFinite(value)) return value;

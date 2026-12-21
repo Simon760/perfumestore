@@ -17,7 +17,7 @@ export default function Panier() {
   const { name } = useAuth();
 
   const chosen = useMemo(() => (products ?? []).filter((p) => quantities[p.id] > 0), [products, quantities]);
-  // Recalculé dès que le serveur publie de nouveaux prix : nouveau taux, prix ou marge de sécurité.
+  // Recalculé dès que de nouveaux prix sont publiés : nouveau taux, prix ou marge de sécurité.
   const items = useMemo<CartItemInput[]>(
     () =>
       chosen.map((p) => {

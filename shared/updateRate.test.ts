@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, type FxRate, type ShopSettings } from '../../shared/fx';
-import type { Quote } from './providers';
-import { runFxUpdate, type FxStore, type Provider } from './updateRate';
+import { DEFAULT_SETTINGS, type FxRate, type ShopSettings } from './fx';
+import type { HttpGet, Quote } from './providers';
+import { runFxUpdate, standardProviders, type FxStore, type Provider } from './updateRate';
 
 const MIN = 60_000;
 const wednesday = new Date('2026-12-16T10:00:00Z').getTime();
@@ -217,5 +217,61 @@ describe('runFxUpdate', () => {
     const back = provider('twelvedata', { rate: 3.94 });
     await runFxUpdate({ nowMs: wednesday + 60 * MIN, store, providers: [back, counted] });
     expect(state.rate).toMatchObject({ rate: 3.94, source: 'twelvedata', primaryError: null });
+  });
+
+  it("le bouton « Actualiser » relève le taux sans attendre l'intervalle", async () => {
+    const td = provider('twelvedata', { rate: 3.95 });
+    const { store, state } = memoryStore(known({ fetchedAtMs: wednesday - 10_000, lastAttemptMs: wednesday - 10_000 }));
+    expect((await runFxUpdate({ nowMs: wednesday, store, providers: [td] })).outcome).toBe('skipped');
+    expect((await runFxUpdate({ nowMs: wednesday, store, providers: [td], force: true })).outcome).toBe('updated');
+    expect(td.calls).toBe(1);
+    expect(state.rate).toMatchObject({ rate: 3.95, fetchedAtMs: wednesday });
+  });
+
+  it('le bouton « Actualiser » réinterroge aussi la source de secours', async () => {
+    const td = provider('twelvedata', new Error('clé Twelve Data non renseignée'));
+    const daily = provider('frankfurter-peg', { rate: 3.9335, eurUsd: 1.0711 });
+    const fallback: Provider = { id: daily.id, fetch: daily.fetch, reuseForMs: 30 * MIN };
+    const { store } = memoryStore(known({ source: 'frankfurter-peg', fetchedAtMs: wednesday - 5 * MIN, lastAttemptMs: wednesday - 5 * MIN }));
+    await runFxUpdate({ nowMs: wednesday, store, providers: [td, fallback] });
+    expect(daily.calls).toBe(0);
+    await runFxUpdate({ nowMs: wednesday, store, providers: [td, fallback], force: true });
+    expect(daily.calls).toBe(1);
+  });
+});
+
+describe('standardProviders', () => {
+  function recordingGet(body: unknown) {
+    const urls: string[] = [];
+    const get: HttpGet = async (url) => {
+      urls.push(url);
+      return { status: 200, body };
+    };
+    return { get, urls };
+  }
+
+  it('sans clé, Twelve Data est sauté sans aucun appel et le secours répond', async () => {
+    for (const apiKey of ['', '  ', 'none', 'NONE']) {
+      const { get, urls } = recordingGet({ date: '2026-12-16', base: 'EUR', quote: 'USD', rate: 1.0711 });
+      const [td, fallback] = standardProviders({ apiKey, get });
+      await expect(td.fetch(wednesday)).rejects.toThrow('clé Twelve Data non renseignée');
+      expect(urls).toEqual([]);
+      expect(await fallback.fetch(wednesday)).toMatchObject({ source: 'frankfurter-peg', eurUsd: 1.0711 });
+      expect(urls).toEqual(['https://api.frankfurter.dev/v2/rate/EUR/USD?providers=ecb']);
+    }
+  });
+
+  it('avec une clé, interroge Twelve Data sur la paire EUR/AED', async () => {
+    const { get, urls } = recordingGet({ symbol: 'EUR/AED', rate: 3.9336, timestamp: Math.floor(wednesday / 1000) - 20 });
+    const [td] = standardProviders({ apiKey: ' ma-cle ', get });
+    expect(td.id).toBe('twelvedata');
+    expect(await td.fetch(wednesday)).toMatchObject({ rate: 3.9336, source: 'twelvedata', asOfMs: wednesday - 20_000 });
+    expect(urls).toEqual(['https://api.twelvedata.com/exchange_rate?symbol=EUR/AED&apikey=ma-cle']);
+  });
+
+  it("le secours n'est réinterrogé qu'une fois par demi-heure", () => {
+    const [td, fallback] = standardProviders({ apiKey: 'k' });
+    expect(td.reuseForMs).toBeUndefined();
+    expect(fallback.reuseForMs).toBe(30 * MIN);
   });
 });

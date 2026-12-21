@@ -805,6 +805,22 @@ main:has(.admin) {
   align-self: center;
 }
 
+.rate-state dd {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.ratebar .refresh {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.ratebar .refresh:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
 .pill {
   display: inline-block;
   padding: 0.15rem 0.75rem;

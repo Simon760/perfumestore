@@ -1,7 +1,7 @@
 /**
- * Ce que la boutique lit : les prix en euros, déjà convertis par le serveur.
- * Les montants saisis en AED restent dans `private/prices`, que seul l'admin
- * peut lire : ils ne partent jamais vers le navigateur d'un client.
+ * Ce que la boutique lit : les prix en euros, déjà convertis par le tableau de
+ * bord de l'admin. Les montants saisis en AED restent dans `private/prices`, que
+ * seul l'admin peut lire : ils ne partent jamais vers le navigateur d'un client.
  */
 import { FX_SOURCE_LABELS, appliedRate, type FxRate, type ShopSettings } from './fx';
 import { aedToEur } from './pricing';

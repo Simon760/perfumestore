@@ -1,4 +1,4 @@
-/** Types et constantes du taux EUR/AED, partagés entre le site et la tâche serveur. */
+/** Types et constantes du taux EUR/AED, partagés entre la boutique et le tableau de bord. */
 
 export const FX_PAIR = 'EUR/AED' as const;
 
@@ -21,7 +21,7 @@ export interface FxRate {
   rate: number;
   /** Horodatage de la cotation, tel que donné par la source. */
   asOfMs: number;
-  /** Dernière récupération réussie par le serveur. */
+  /** Dernière récupération réussie. */
   fetchedAtMs: number;
   source: FxSourceId;
   /** EUR/USD utilisé quand le taux vient du calcul de secours, sinon null. */
@@ -70,8 +70,8 @@ export function normalizeSettings(raw: unknown): ShopSettings {
 /**
  * Taux appliqué aux prix : le taux de marché diminué de la marge de sécurité.
  * Moins d'AED par euro, donc des prix en euros un peu plus hauts, ce qui couvre
- * les frais de conversion. Arrondi à six décimales : le serveur et l'admin
- * calculent ainsi avec exactement le même nombre.
+ * les frais de conversion. Arrondi à six décimales : la liste publiée et
+ * l'affichage de l'admin partent ainsi d'exactement le même nombre.
  */
 export function appliedRate(marketRate: number, marginPct: number): number {
   return Math.round(marketRate * (1 - marginPct / 100) * 1e6) / 1e6;

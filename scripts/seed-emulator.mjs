@@ -6,7 +6,6 @@ process.env.FIREBASE_AUTH_EMULATOR_HOST ??= '127.0.0.1:9099';
 const { initializeApp } = await import('firebase-admin/app');
 const { getAuth } = await import('firebase-admin/auth');
 const { getFirestore, Timestamp } = await import('firebase-admin/firestore');
-const { tick } = await import('./tick-emulator.mjs');
 
 initializeApp({ projectId: 'demo-perfumestore' });
 const auth = getAuth();
@@ -46,12 +45,15 @@ for (const [id, brand, name, sizeMl, supplierAed, resellerAed, individualAed, re
 // Prix saisis : un seul document, lisible par l'admin seulement.
 await db.doc('private/prices').set({ byProduct });
 
-// Un taux de départ, pour voir des prix sans appeler de service de taux.
+// Un taux de départ et les prix en euros qui vont avec, pour voir la boutique tout de suite.
+// En vrai, c'est le tableau de bord de l'admin qui relève le taux et publie ces prix ;
+// il les recalcule dès qu'on l'ouvre.
 if (!process.argv.includes('--no-rate')) {
+  const rate = 3.9336;
   const now = Timestamp.now();
   await db.doc('fx/current').set({
     pair: 'EUR/AED',
-    rate: 3.9336,
+    rate,
     asOf: now,
     fetchedAt: now,
     source: 'twelvedata',
@@ -62,8 +64,23 @@ if (!process.argv.includes('--no-rate')) {
     primaryError: null,
     consecutiveFailures: 0,
   });
+  // Même règle que shared/pricing.ts : à l'euro supérieur.
+  const toEur = (aed) => Math.ceil(Math.round((aed / rate) * 1e6) / 1e6);
+  const list = (prices) => ({
+    rate,
+    asOf: now,
+    sourceLabel: 'Twelve Data',
+    whatsappNumber: '+971500000000',
+    prices,
+    publishedAt: now,
+  });
+  const entries = Object.entries(byProduct);
+  await db.doc('storefront/public').set(
+    list(Object.fromEntries(entries.map(([id, p]) => [id, { priceEur: toEur(p.individualAed) }]))),
+  );
+  await db.doc('storefront/reseller').set(
+    list(Object.fromEntries(entries.map(([id, p]) => [id, { priceEur: toEur(p.resellerAed), resaleEur: p.resaleEur }]))),
+  );
 }
 
 console.log(`Données de démonstration en place. Comptes : ${accounts.map((a) => a.email).join(', ')} (mot de passe ${PASSWORD}).`);
-// La boutique ne lit que les prix publiés par la tâche serveur : on la fait tourner une fois.
-await tick();

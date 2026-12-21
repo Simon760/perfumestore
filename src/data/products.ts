@@ -12,7 +12,7 @@ import {
 import { PRICE_BOOK_FIELD, PRICE_BOOK_PATH, priceBookFromDoc, type PriceBook, type PriceEntry } from '@shared/storefront';
 import { db } from '../firebase';
 
-/** Fiche publique d'un produit. Son prix en euros vient de la liste publiée par le serveur. */
+/** Fiche publique d'un produit. Son prix en euros vient de la liste publiée par le tableau de bord. */
 export interface Product {
   id: string;
   brand: string;

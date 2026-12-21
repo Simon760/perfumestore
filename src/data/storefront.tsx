@@ -1,5 +1,5 @@
 /**
- * Prix de la boutique, en euros, tels que le serveur les a publiés.
+ * Prix de la boutique, en euros, tels que le tableau de bord de l'admin les a publiés.
  * Relus toutes les 60 secondes, sans recharger la page. Le navigateur d'un
  * client ne reçoit ni montant en AED ni clé d'API : il ne lit que ce document.
  */
@@ -12,7 +12,7 @@ import { useAuth } from './auth';
 export const REFRESH_MS = 60_000;
 
 export interface StorefrontState {
-  /** Prix publiés ; null tant qu'ils ne sont pas lus, ou si le serveur n'en a encore publié aucun. */
+  /** Prix publiés ; null tant qu'ils ne sont pas lus, ou si aucun n'a encore été publié. */
   storefront: Storefront | null;
   /** Vrai dès la première lecture terminée, qu'elle ait trouvé des prix ou non. */
   ready: boolean;

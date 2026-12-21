@@ -1,7 +1,7 @@
 import { doc, setDoc } from 'firebase/firestore';
 import { useEffect, useState, type FormEvent } from 'react';
 import { FX_INTERVAL_CHOICES, MAX_MARGIN_PCT, appliedRate, normalizeSettings, type ShopSettings } from '@shared/fx';
-import { SETTINGS_DOC_PATH } from '@shared/fxDoc';
+import { KEYS_DOC_PATH, SETTINGS_DOC_PATH, TWELVE_DATA_KEY_FIELD } from '@shared/fxDoc';
 import { aedToEur, formatEur } from '@shared/pricing';
 import { usePricing } from '../data/pricing';
 import { db } from '../firebase';
@@ -10,15 +10,19 @@ import { parseAmount } from './amounts';
 const FREE_DAILY_CREDITS = 800;
 
 export function SettingsForm() {
-  const { settings, fx } = usePricing();
-  const [draft, setDraft] = useState({ ...settings, marginPct: String(settings.marginPct).replace('.', ',') });
+  const { settings, twelveDataKey, fx } = usePricing();
+  const [draft, setDraft] = useState({
+    ...settings,
+    marginPct: String(settings.marginPct).replace('.', ','),
+    twelveDataKey,
+  });
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
   // Suit les réglages enregistrés tant que rien n'est en cours de saisie.
   useEffect(() => {
-    if (!dirty) setDraft({ ...settings, marginPct: String(settings.marginPct).replace('.', ',') });
-  }, [settings, dirty]);
+    if (!dirty) setDraft({ ...settings, marginPct: String(settings.marginPct).replace('.', ','), twelveDataKey });
+  }, [settings, twelveDataKey, dirty]);
 
   const change = (patch: Partial<typeof draft>) => {
     setDraft((d) => ({ ...d, ...patch }));
@@ -36,8 +40,11 @@ export function SettingsForm() {
     if (!marginValid) return;
     setStatus('saving');
     const next: ShopSettings = normalizeSettings({ ...draft, marginPct: margin });
+    const key = draft.twelveDataKey.trim();
     try {
       await setDoc(doc(db, SETTINGS_DOC_PATH), next);
+      // La clé va dans un document à part, que seul l'admin peut lire.
+      if (key !== twelveDataKey) await setDoc(doc(db, KEYS_DOC_PATH), { [TWELVE_DATA_KEY_FIELD]: key });
       setDirty(false);
       setStatus('saved');
     } catch {
@@ -77,11 +84,30 @@ export function SettingsForm() {
               </option>
             ))}
           </select>
-          <span id="intervalle-aide" className={callsPerDay > FREE_DAILY_CREDITS ? 'warn' : 'muted'}>
-            Soit {callsPerDay} appels par jour en semaine.{' '}
-            {callsPerDay > FREE_DAILY_CREDITS
-              ? `Au-delà des ${FREE_DAILY_CREDITS} appels quotidiens du plan gratuit de Twelve Data : il faut un plan payant.`
-              : `Le plan gratuit de Twelve Data en permet ${FREE_DAILY_CREDITS}.`}
+          <span id="intervalle-aide" className="muted" data-testid="interval-help">
+            C'est ce tableau de bord qui relève le taux : à son ouverture, puis à cet intervalle tant qu'il reste
+            ouvert sur l'un de vos appareils. Fermé, la boutique garde ses derniers prix et affiche l'heure du taux.
+          </span>
+        </label>
+
+        <label>
+          Clé Twelve Data
+          <input
+            value={draft.twelveDataKey}
+            onChange={(e) => change({ twelveDataKey: e.target.value })}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            aria-describedby="cle-aide"
+          />
+          <span id="cle-aide" className={draft.twelveDataKey.trim() && callsPerDay > FREE_DAILY_CREDITS ? 'warn' : 'muted'}>
+            Facultative, pour le taux en direct. Seuls les comptes admin peuvent la lire : elle n'est ni dans le code
+            du site ni envoyée aux clients. Sans clé, le taux est celui de référence de la BCE, publié une fois par
+            jour ouvré.{' '}
+            {draft.twelveDataKey.trim() &&
+              (callsPerDay > FREE_DAILY_CREDITS
+                ? `Tableau de bord ouvert toute la journée, cet intervalle fait ${callsPerDay} appels : plus que les ${FREE_DAILY_CREDITS} appels quotidiens du plan gratuit.`
+                : `Tableau de bord ouvert toute la journée, cet intervalle fait ${callsPerDay} appels ; le plan gratuit en permet ${FREE_DAILY_CREDITS} par jour.`)}
           </span>
         </label>
 
@@ -105,7 +131,7 @@ export function SettingsForm() {
             Enregistrer
           </button>
           <span role="status" className={status === 'error' ? 'error' : 'muted'}>
-            {status === 'saved' && 'Enregistré. Les prix du site suivent sous deux minutes.'}
+            {status === 'saved' && 'Enregistré. La boutique suit dans la minute.'}
             {status === 'error' && "L'enregistrement a échoué."}
           </span>
         </div>

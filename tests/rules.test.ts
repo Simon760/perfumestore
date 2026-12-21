@@ -66,12 +66,24 @@ describe('prix en euros publiés', () => {
     await assertSucceeds(getDoc(doc(as('reseller'), 'storefront/reseller')));
     await assertSucceeds(getDoc(doc(as('admin'), 'storefront/reseller')));
   });
-  it("ne sont modifiables par personne depuis le navigateur, pas même l'admin", async () => {
+  it("ne sont publiés que par l'admin", async () => {
+    const list = { rate: 3.9, asOf: new Date(), sourceLabel: 'Twelve Data', whatsappNumber: '', prices: { p1: { priceEur: 108 } } };
     for (const path of ['storefront/public', 'storefront/reseller']) {
-      await assertFails(setDoc(doc(visitor(), path), { rate: 1 }));
-      await assertFails(setDoc(doc(as('reseller'), path), { rate: 1 }));
-      await assertFails(setDoc(doc(as('admin'), path), { rate: 1 }));
+      await assertFails(setDoc(doc(visitor(), path), list));
+      await assertFails(setDoc(doc(as('customer'), path), list));
+      await assertFails(setDoc(doc(as('reseller'), path), list));
+      await assertFails(deleteDoc(doc(as('reseller'), path)));
+      await assertSucceeds(setDoc(doc(as('admin'), path), { ...list, publishedAt: new Date() }));
     }
+  });
+  it("n'acceptent rien d'autre qu'une liste de prix en euros", async () => {
+    const list = { rate: 3.9, asOf: new Date(), sourceLabel: 'Twelve Data', whatsappNumber: '', prices: {} };
+    const ref = doc(as('admin'), 'storefront/public');
+    await assertFails(setDoc(ref, { ...list, supplierAed: 250 }));
+    await assertFails(setDoc(ref, { ...list, marginPct: 2 }));
+    await assertFails(setDoc(ref, { ...list, rate: 0 }));
+    await assertFails(setDoc(ref, { ...list, asOf: 'hier' }));
+    await assertFails(setDoc(ref, { rate: 3.9 }));
   });
 });
 
@@ -115,10 +127,20 @@ describe('taux et réglages', () => {
     await assertFails(getDoc(doc(as('reseller'), 'fx/current')));
     await assertSucceeds(getDoc(doc(as('admin'), 'fx/current')));
   });
-  it("le taux n'est modifiable par personne depuis le navigateur, pas même l'admin", async () => {
+  it("le taux n'est enregistré que par l'admin", async () => {
     await assertFails(setDoc(doc(visitor(), 'fx/current'), { rate: 1 }));
+    await assertFails(setDoc(doc(as('customer'), 'fx/current'), { rate: 1 }));
     await assertFails(setDoc(doc(as('reseller'), 'fx/current'), { rate: 1 }));
-    await assertFails(setDoc(doc(as('admin'), 'fx/current'), { rate: 1 }));
+    await assertSucceeds(setDoc(doc(as('admin'), 'fx/current'), { rate: 3.94, source: 'twelvedata' }));
+  });
+  it("la clé Twelve Data n'est lue et modifiée que par l'admin", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'private/keys'), { twelveData: 'k' }));
+    await assertFails(getDoc(doc(visitor(), 'private/keys')));
+    await assertFails(getDoc(doc(as('customer'), 'private/keys')));
+    await assertFails(getDoc(doc(as('reseller'), 'private/keys')));
+    await assertFails(setDoc(doc(as('reseller'), 'private/keys'), { twelveData: 'x' }));
+    await assertSucceeds(getDoc(doc(as('admin'), 'private/keys')));
+    await assertSucceeds(setDoc(doc(as('admin'), 'private/keys'), { twelveData: 'k2' }));
   });
   it("les réglages (dont la marge de sécurité) ne sont lus et modifiés que par l'admin", async () => {
     await assertFails(getDoc(doc(visitor(), 'settings/shop')));

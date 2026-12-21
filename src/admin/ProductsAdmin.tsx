@@ -147,7 +147,7 @@ export function ProductsAdmin() {
             <li>Les prix de vente sont exactement ceux que voit le client.</li>
             <li>
               Les montants en AED ne servent qu'à la saisie : ouvrez « Modifier » pour les retrouver. Une
-              modification apparaît sur le site sous deux minutes.
+              modification arrive sur la boutique dans la minute.
             </li>
           </ul>
         </>

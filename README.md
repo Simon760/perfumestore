@@ -34,16 +34,21 @@ affichés : le total est toujours la somme de ce que le client voit. Dans l'admi
 la marge est la différence entre les deux montants affichés (prix de vente et
 prix fournisseur, tous deux à l'euro supérieur).
 
-### Les AED ne quittent pas le serveur
+### Pas de serveur, et les AED ne quittent pas l'admin
 
-La conversion est faite côté serveur. Les prix saisis en AED sont rangés dans un
-document que seul l'admin peut lire (`private/prices`). La tâche serveur les
-convertit et publie deux listes de prix en euros : `storefront/public` (prix
-particulier, lisible par tous) et `storefront/reseller` (prix revendeur et
-revente conseillée, lisible par les revendeurs). Le navigateur d'un client ne
-reçoit donc jamais un montant en AED, ni le prix fournisseur, ni la marge de
-sécurité. Les règles Firestore refusent aussi tout champ de prix dans une fiche
-produit publique.
+Le site est un ensemble de fichiers statiques ; Firebase ne fait que stocker les
+données et gérer les comptes. Il n'y a aucune fonction côté serveur : le plan
+gratuit de Firebase (Spark) suffit.
+
+La conversion est faite par le tableau de bord de l'admin, dans son navigateur.
+Les prix saisis en AED sont rangés dans un document que seul l'admin peut lire
+(`private/prices`). Le tableau de bord les convertit et publie deux listes de
+prix en euros : `storefront/public` (prix particulier, lisible par tous) et
+`storefront/reseller` (prix revendeur et revente conseillée, lisible par les
+revendeurs). Le navigateur d'un client ne reçoit donc jamais un montant en AED,
+ni le prix fournisseur, ni la marge de sécurité, et n'appelle jamais un service
+de taux. Les règles Firestore refusent toute écriture de ces listes par un autre
+compte que l'admin, et tout champ de prix dans une fiche produit publique.
 
 Le taux utilisé, lui, est annoncé au client (c'est demandé dans le message de
 commande) : qui multiplie un prix en euros par ce taux retrouve un ordre de
@@ -51,14 +56,25 @@ grandeur du prix en AED, à l'arrondi près.
 
 ## Le taux EUR/AED
 
-Une tâche planifiée (`functions/src/index.ts`) tourne chaque minute côté serveur.
-Elle lit l'intervalle réglé dans l'admin (2 minutes par défaut), interroge la
-source si c'est l'heure, et écrit le résultat dans Firestore, document
-`fx/current` : valeur (`rate`), horodatage de la cotation (`asOf`), source
-(`source`), plus l'heure de la dernière tentative et la dernière erreur. À chaque
-passage, elle republie aussi les prix en euros s'ils ont changé : nouveau taux,
-prix ou réglage modifié dans l'admin. Le navigateur n'appelle jamais l'API de
-taux ; la clé n'existe que dans Secret Manager.
+C'est le tableau de bord de l'admin qui relève le taux (`src/data/pricing.tsx`) :
+à son ouverture, puis à l'intervalle réglé (2 minutes par défaut) tant qu'il
+reste ouvert sur un appareil, et à la demande avec le bouton « Actualiser ». Il
+écrit le résultat dans Firestore, document `fx/current` : valeur (`rate`),
+horodatage de la cotation (`asOf`), source (`source`), plus l'heure de la
+dernière tentative et la dernière erreur. Il republie aussitôt les prix en euros
+quand quelque chose change : nouveau taux, prix ou réglage modifié.
+
+**Tableau de bord fermé, le taux ne bouge plus.** La boutique garde ses derniers
+prix et sa mention donne le jour et l'heure du taux. Au retour de l'admin, le
+taux est relevé tout de suite. Pour un taux qui suit le marché en continu sans
+personne devant l'écran, il faut une tâche planifiée : Cloud Functions (plan
+Blaze de Firebase) ou un service équivalent.
+
+**La clé Twelve Data** se saisit dans l'admin, rubrique Réglages. Elle est
+rangée dans `private/keys`, un document que seuls les comptes admin peuvent
+lire : elle n'est ni dans le dépôt, ni dans le code envoyé aux navigateurs, ni
+lisible par un client. Elle part seulement du navigateur de l'admin vers Twelve
+Data.
 
 1. **Twelve Data**, paire EUR/AED (`/exchange_rate`, 1 crédit par appel).
 2. **Secours** si Twelve Data ne répond pas : taux de référence EUR/USD de la
@@ -68,18 +84,20 @@ taux ; la clé n'existe que dans Secret Manager.
    réinterrogé qu'une fois par demi-heure.
 3. **Si tout échoue**, le dernier taux connu reste en place avec son heure, et
    l'erreur s'affiche dans l'admin. Une nouvelle tentative part à la minute
-   suivante.
+   suivante, ou tout de suite avec « Actualiser ».
 
 Garde-fous : un taux hors de toute vraisemblance est refusé, et un écart de plus
 de 5 % avec le dernier taux n'est accepté que si les deux sources concordent.
 
 **Week-end.** Le marché ferme le vendredi à 17 h (New York) et rouvre le dimanche
-à 17 h. Pendant ce temps le taux ne bouge pas : la tâche ne vérifie plus qu'une
-fois par heure et l'admin affiche « Marché fermé », sans alerte. Même chose le
+à 17 h. Pendant ce temps le taux ne bouge pas : le tableau de bord ne vérifie
+plus qu'une fois par heure et l'admin affiche « Marché fermé », sans alerte. Même chose le
 25 décembre et le 1er janvier.
 
 **Alerte.** En semaine, l'admin affiche une alerte si le taux a plus de
-30 minutes. Le temps de fermeture du week-end ne compte pas.
+30 minutes. Le temps de fermeture du week-end ne compte pas. À l'ouverture du
+tableau de bord, un taux ancien est d'abord relevé : l'alerte n'apparaît que si
+ce relevé n'a rien donné.
 
 ### Côté boutique
 
@@ -106,25 +124,26 @@ fois par heure et l'admin affiche « Marché fermé », sans alerte. Même chose
 ### Côté admin
 
 Bandeau toujours visible : taux du marché et taux appliqué (« 1 € = … AED »),
-heure et source du relevé, état. Tableau des produits, tout en euros et en
+heure et source du relevé, état, bouton « Actualiser ». Tableau des produits, tout en euros et en
 direct, en trois familles de colonnes : achat (coût fournisseur), vente aux
 revendeurs et vente aux particuliers (prix et marge, en euros et en pourcentage
 du prix de vente), repères fixés en euros. Sur téléphone, chaque produit devient
 une fiche avec les mêmes montants et leurs libellés. Le formulaire d'un produit
 prend les trois prix en AED et montre à côté de chacun son équivalent en euros,
-ainsi que les deux marges, pendant la saisie. Réglages : marge de sécurité, intervalle de mise à
-jour, numéro WhatsApp.
+ainsi que les deux marges, pendant la saisie. Réglages : marge de sécurité,
+intervalle de mise à jour, clé Twelve Data, numéro WhatsApp.
 
-Une modification de prix ou de réglage se voit tout de suite dans l'admin ; elle
-arrive sur la boutique au passage suivant de la tâche serveur, soit sous deux
-minutes en comptant le rafraîchissement de la page du client.
+Une modification de prix ou de réglage se voit tout de suite dans l'admin et
+elle est publiée aussitôt ; elle arrive sur la page d'un client à sa relecture
+suivante, soit en une minute au plus.
 
 ## Twelve Data : quotas et conditions (vérifié le 19/12/2026)
 
 - Plan gratuit « Basic » : 8 crédits par minute, **800 par jour** (remise à zéro
-  à minuit UTC), forex en temps réel inclus. À 2 minutes, la tâche fait 720
-  appels par jour en semaine : ça passe. À 1 minute (1 440 appels), il faut un
-  plan payant, qui n'a plus de plafond quotidien.
+  à minuit UTC), forex en temps réel inclus. À 2 minutes, un tableau de bord
+  ouvert toute la journée fait 720 appels : ça passe. À 1 minute (1 440 appels),
+  il faut un plan payant, qui n'a plus de plafond quotidien. Une clé partagée
+  avec un autre projet partage aussi ce quota.
 - **Licence : le plan gratuit n'est pas prévu pour cet usage.** La page de tarifs
   le décrit comme réservé à un « usage interne sans affichage », et la page
   entreprises comme « non licencié pour un usage commercial ». Les plans payants
@@ -135,8 +154,8 @@ minutes en comptant le rafraîchissement de la page du client.
   mention du catalogue le fait déjà.
 - Ces points viennent des pages de tarifs et d'aide de Twelve Data lues par
   recherche web. Avant la mise en ligne, le plus sûr est de poser la question à
-  leur support en décrivant l'usage : un taux récupéré côté serveur, qui sert à
-  convertir vos propres prix.
+  leur support en décrivant l'usage : un taux relevé par votre seul tableau de
+  bord, qui sert à convertir vos propres prix.
 
 Sources : [tarifs individuels](https://twelvedata.com/pricing),
 [tarifs entreprises](https://twelvedata.com/pricing-business),
@@ -144,25 +163,18 @@ Sources : [tarifs individuels](https://twelvedata.com/pricing),
 [usage commercial et personnel](https://support.twelvedata.com/en/articles/5332349-commercial-and-personal-usage),
 [règles d'attribution](https://support.twelvedata.com/en/articles/12647398-attribution-guidelines-for-using-twelve-data).
 
-**Sans Twelve Data.** En donnant la valeur `none` au secret
-`TWELVE_DATA_API_KEY`, le site tourne sur la seule source de secours : gratuit,
-sans clé, mais un seul taux par jour ouvré. L'alerte des 30 minutes sera alors
-allumée en permanence en semaine ; il faudra l'adapter si vous retenez ce choix.
+**Sans Twelve Data.** En laissant le champ de la clé vide, le site tourne sur la
+seule source de secours : gratuit, sans clé, mais un seul taux par jour ouvré.
+L'alerte des 30 minutes sera alors allumée en permanence en semaine ; il faudra
+l'adapter si vous retenez ce choix.
 
 ## Mise en route
 
-Il faut Node 22.12 ou plus récent (24 conseillé : c'est la version sur laquelle
-tourne la tâche serveur) et un projet Firebase avec Firestore, Authentication
-(e-mail et mot de passe) et Hosting. Les tâches planifiées demandent le plan Blaze (paiement à
-l'usage) ; une exécution par minute reste dans les volumes gratuits annoncés par
-Firebase, à vérifier sur leur page de tarifs.
+Il faut Node 22.12 ou plus récent et un projet Firebase, plan gratuit (Spark),
+avec Firestore, Authentication (e-mail et mot de passe) et Hosting.
 
 ```bash
 npm install
-```
-
-```bash
-npm --prefix functions install
 ```
 
 ```bash
@@ -174,19 +186,7 @@ npx firebase use --add
 ```
 
 Copiez `.env.example` en `.env.local` et collez-y la configuration web du projet.
-Puis enregistrez la clé Twelve Data côté serveur (ou `none`) :
-
-```bash
-npx firebase functions:secrets:set TWELVE_DATA_API_KEY
-```
-
-Vérifiez les deux sources depuis votre poste, sans rien écrire :
-
-```bash
-TWELVE_DATA_API_KEY=votre_cle npm run fx:check
-```
-
-Déployez le site, les règles et la tâche planifiée :
+Puis déployez le site et les règles :
 
 ```bash
 npm run deploy
@@ -196,6 +196,14 @@ npm run deploy
 console Firebase, ouvrez Firestore, document `users/<votre uid>`, et passez le
 champ `role` à `admin`. Les autres rôles se donnent ensuite depuis l'admin,
 rubrique Comptes.
+
+**Premier taux.** Ouvrez l'admin : le tableau de bord relève le taux et publie
+les prix. Collez votre clé Twelve Data dans les Réglages pour le taux en direct.
+
+**Volumes gratuits de Firestore** (50 000 lectures et 20 000 écritures par jour,
+à vérifier sur la page de tarifs de Firebase) : un relevé écrit trois documents,
+soit environ 2 200 écritures pour un tableau de bord ouvert 24 h à 2 minutes ;
+chaque page de boutique ouverte relit un document par minute.
 
 ## Travailler en local
 
@@ -218,16 +226,10 @@ Dans un troisième, le site :
 VITE_USE_EMULATORS=1 npm run dev
 ```
 
-En local, la tâche planifiée ne se déclenche pas toute seule. Le script de
-démonstration écrit un taux de départ et la lance une fois pour publier les
-prix. Après avoir changé un prix ou un réglage dans l'admin, relancez-la à la
-main pour voir le résultat sur la boutique :
-
-```bash
-npm run tick
-```
-
-Sans clé Twelve Data en local, elle se rabat sur la source de secours.
+Le script de démonstration écrit un taux de départ et les prix en euros qui vont
+avec. Ensuite, comme en ligne, c'est l'admin ouvert dans le navigateur qui relève
+le taux et republie les prix. Sans clé Twelve Data, il se rabat sur la source de
+secours.
 
 ## Tests
 
@@ -243,32 +245,32 @@ npm run test:rules
 panier, le message WhatsApp, les listes de prix publiées (aucun montant en AED
 n'en sort), les horaires de marché, l'alerte des 30 minutes, les deux sources et
 la logique de secours. `npm run test:rules` vérifie les règles Firestore sur
-l'émulateur : personne ne peut écrire le taux ni les prix publiés depuis un
-navigateur, seul l'admin lit les prix saisis en AED, le taux de marché et les
+l'émulateur : seul l'admin enregistre le taux et publie les prix, seul l'admin
+lit les prix saisis en AED, la clé Twelve Data, le taux de marché et les
 réglages, un visiteur ne lit pas les prix revendeur.
 
 ## Organisation
 
 | Dossier | Contenu |
 | --- | --- |
-| `shared/` | Calculs purs, partagés par le site et la tâche serveur : conversion, marges, listes de prix, horaires de marché, message WhatsApp |
-| `functions/` | Tâche planifiée : sources du taux, publication des prix en euros |
-| `src/` | Le site : catalogue, panier, connexion, admin |
+| `shared/` | Calculs purs : conversion, marges, listes de prix, sources du taux, logique de relevé et de publication, horaires de marché, message WhatsApp |
+| `src/` | Le site : catalogue, panier, connexion, admin (qui relève le taux et publie les prix) |
 | `firestore.rules` | Qui lit et écrit quoi |
-| `scripts/` | Données de démonstration et lancement manuel de la tâche, pour l'émulateur |
+| `scripts/` | Données de démonstration pour l'émulateur |
 
 Données Firestore :
 
 | Document | Contenu | Lu par | Écrit par |
 | --- | --- | --- | --- |
-| `storefront/public` | Prix particulier en euros, taux utilisé, son heure, numéro WhatsApp | tous | le serveur |
-| `storefront/reseller` | Prix revendeur en euros, revente conseillée | revendeurs, admin | le serveur |
+| `storefront/public` | Prix particulier en euros, taux utilisé, son heure, numéro WhatsApp | tous | l'admin |
+| `storefront/reseller` | Prix revendeur en euros, revente conseillée | revendeurs, admin | l'admin |
 | `products/{id}` | Fiche publique : marque, nom, contenance, retail officiel en EUR | tous si visible | l'admin |
 | `private/prices` | Prix saisis en AED (fournisseur, revendeur, particulier), revente conseillée | l'admin | l'admin |
-| `fx/current` | Taux de marché, source, horodatages, dernière erreur | l'admin | le serveur |
+| `private/keys` | Clé Twelve Data | l'admin | l'admin |
+| `fx/current` | Taux de marché, source, horodatages, dernière erreur | l'admin | l'admin |
 | `settings/shop` | Marge de sécurité, intervalle, numéro WhatsApp | l'admin | l'admin |
 | `users/{uid}` | Rôle : client, revendeur ou admin | soi-même, l'admin | l'admin |
 
-Les prix saisis tiennent dans un seul document : la tâche serveur les lit en une
-fois à chaque passage. La limite de taille de Firestore (1 Mo) laisse la place à
+Les prix saisis tiennent dans un seul document : le tableau de bord les suit en
+direct d'un seul tenant. La limite de taille de Firestore (1 Mo) laisse la place à
 plusieurs milliers de produits.
