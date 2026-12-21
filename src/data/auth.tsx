@@ -83,6 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setLoading(false);
           return;
         }
+        // Le statut du compte n'est connu qu'une fois sa fiche lue : d'ici là, les pages attendent.
+        setLoading(true);
         try {
           setProfile(await loadProfile(next, pending.current));
         } catch {

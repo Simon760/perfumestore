@@ -1041,6 +1041,17 @@ main:has(.admin) {
   color: var(--muted);
 }
 
+/* Liste ou grille arrivée par un lien d'import : l'annonce porte elle-même le bouton. */
+.note.linked {
+  padding: 0.75rem 0.9rem;
+  font-size: 1rem;
+  color: var(--ink, inherit);
+}
+
+.note.linked .actions {
+  margin: 0.6rem 0;
+}
+
 /* Tableau des prix : une famille de colonnes par vente, séparées par un filet. */
 .admin-prices th,
 .admin-prices td {

@@ -1,5 +1,5 @@
 import { doc, setDoc } from 'firebase/firestore';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   SHIPPING_DOC_PATH,
   SHIPPING_GRID_FIELD,
@@ -8,8 +8,10 @@ import {
   parseShippingGrid,
 } from '@shared/shipping';
 import { ShippingTable } from '../components/ShippingTable';
+import { hasPendingDrop, useDrop } from '../data/drop';
 import { usePricing } from '../data/pricing';
 import { db } from '../firebase';
+import { scrollBelowRateBar } from './scroll';
 
 const ZONES = SHIPPING_ZONES.map((zone) => zone.label).join(', ');
 
@@ -19,11 +21,34 @@ export function ShippingAdmin() {
   const [text, setText] = useState(shippingGrid);
   const [dirty, setDirty] = useState(false);
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const linked = useDrop('livraison');
+  const [received, setReceived] = useState(false);
+  const [savedFromLink, setSavedFromLink] = useState(false);
+  const section = useRef<HTMLElement>(null);
 
   // Suit la grille enregistrée tant que rien n'est en cours de saisie.
   useEffect(() => {
     if (!dirty) setText(shippingGrid);
   }, [shippingGrid, dirty]);
+
+  // Une grille arrivée par lien remplit la zone de saisie ; elle n'est enregistrée qu'avec le bouton.
+  useEffect(() => {
+    if (linked.text === null) return;
+    setText(linked.text);
+    setDirty(true);
+    setStatus('idle');
+    setReceived(true);
+    // Si le même lien apporte aussi une liste de parfums, c'est elle qui s'affiche en premier.
+    if (!hasPendingDrop('liste')) scrollBelowRateBar(section.current);
+  }, [linked.text]);
+
+  // La grille du lien est écartée : la zone de saisie revient à la grille enregistrée.
+  const discardLinked = () => {
+    linked.clear();
+    setReceived(false);
+    setDirty(false);
+    setStatus('idle');
+  };
 
   const parsed = useMemo(() => parseShippingGrid(text), [text]);
   const rates = useMemo(() => (parsed.cost ? buildShippingRates(parsed.cost) : null), [parsed]);
@@ -37,15 +62,52 @@ export function ShippingAdmin() {
       await setDoc(doc(db, SHIPPING_DOC_PATH), { [SHIPPING_GRID_FIELD]: text.trim() });
       setDirty(false);
       setStatus('saved');
+      // Le bouton d'une grille reçue par lien est en haut : la confirmation s'y affiche aussi.
+      setSavedFromLink(received);
+      setReceived(false);
+      linked.clear();
     } catch {
       setStatus('error');
     }
   };
 
   return (
-    <section aria-labelledby="livraison">
+    <section aria-labelledby="livraison" ref={section}>
       <h2 id="livraison">Livraison</h2>
       <form className="form shipping-form" onSubmit={submit} aria-label="Tarifs de livraison">
+        {received && (
+          <div role="status" className="note linked" data-testid="shipping-linked">
+            <p>
+              <strong>Grille reçue par lien.</strong>{' '}
+              {parsed.issues.length === 0
+                ? "Rien n'est encore enregistré. Ce que verront vos clients est juste en dessous. Vous n'attendiez pas de grille ? Ne l'enregistrez pas."
+                : "Elle ne peut pas être enregistrée telle quelle : le détail est plus bas."}
+            </p>
+            <div className="actions">
+              {parsed.issues.length === 0 && (
+                <button type="submit" disabled={status === 'saving'} data-testid="shipping-linked-submit">
+                  Enregistrer la livraison
+                </button>
+              )}
+              <button type="button" className="link" onClick={discardLinked}>
+                Ne pas l'utiliser
+              </button>
+            </div>
+          </div>
+        )}
+        {savedFromLink && status === 'saved' && (
+          <p role="status" className="note ok" data-testid="shipping-linked-saved">
+            Livraison enregistrée. La boutique suit dans la minute.
+          </p>
+        )}
+        {linked.unreadable && (
+          <p role="alert" className="alert" data-testid="shipping-link-unreadable">
+            Ce lien est illisible ou incomplet : la grille n'a pas été remplie. Demandez-en un nouveau.{' '}
+            <button type="button" className="link" onClick={linked.clear}>
+              Fermer
+            </button>
+          </p>
+        )}
         <p className="muted">
           Collez ici la grille de votre transporteur, une ligne par règle, les colonnes séparées par un
           point-virgule : le poids, puis son prix pour {ZONES}. Votre marge s'ajoute à tous les prix ; la boutique
