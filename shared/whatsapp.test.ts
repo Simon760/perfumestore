@@ -58,6 +58,12 @@ describe('buildOrderMessage', () => {
       ].join('\n'),
     );
   });
+  it('dit qui commande : grossiste, revendeur ou particulier', () => {
+    const first = (buyer: 'wholesaler' | 'reseller' | 'individual', buyerName?: string) =>
+      buildOrderMessage({ cart, rate: 3.9336, asOfMs: asOf, buyer, buyerName, timeZone: 'Europe/Paris' }).split('\n')[0];
+    expect(first('wholesaler', 'Karim')).toBe('Bonjour, je souhaite passer commande (grossiste, Karim).');
+    expect(first('individual')).toBe('Bonjour, je souhaite passer commande (particulier).');
+  });
   it('ne mentionne ni dollar ni AED en montant', () => {
     expect(message).not.toMatch(/USD|\$/);
     expect(message.replace('Taux EUR/AED', '')).not.toMatch(/AED/);

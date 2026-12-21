@@ -11,6 +11,17 @@ export function aedToEur(aed: number, rate: number): number | null {
   return Math.ceil(Math.round((aed / rate) * 1e6) / 1e6);
 }
 
+/**
+ * Montant en AED à saisir pour qu'un prix s'affiche à `eur` euros au taux donné ; null si impossible.
+ * Il vise le milieu de l'euro : le prix affiché tient quand le taux bouge un peu, dans un sens comme dans l'autre.
+ */
+export function eurToAed(eur: number, rate: number): number | null {
+  if (!Number.isInteger(eur) || eur <= 0 || !Number.isFinite(rate) || rate <= 0) return null;
+  const aed = Math.round((eur - 0.5) * rate);
+  // Avec un taux proche de 1 l'arrondi peut manquer la cible : on garde alors deux décimales.
+  return aedToEur(aed, rate) === eur ? aed : Math.round((eur - 0.5) * rate * 100) / 100;
+}
+
 export function eurToCents(eur: number): number {
   return Math.round(eur * 100 + 1e-7);
 }
@@ -126,7 +137,7 @@ export interface OwnerFigures {
   marginRatio: number | null;
 }
 
-/** Chiffres en euros d'un prix de vente (revendeur ou particulier) dans l'admin. */
+/** Chiffres en euros d'un prix de vente (grossiste, revendeur ou retail) dans l'admin. */
 export function ownerFigures(priceAed: number | null, costAed: number | null, rate: number | null): OwnerFigures {
   const convert = (aed: number | null) => {
     const eur = aed === null || rate === null ? null : aedToEur(aed, rate);

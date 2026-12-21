@@ -14,6 +14,7 @@ const db = getFirestore();
 const PASSWORD = 'demo1234';
 const accounts = [
   { email: 'admin@demo.test', name: 'Admin', role: 'admin' },
+  { email: 'grossiste@demo.test', name: 'Karim Négoce', role: 'wholesaler' },
   { email: 'revendeur@demo.test', name: 'Boutique Lina', role: 'reseller' },
 ];
 for (const account of accounts) {
@@ -23,24 +24,34 @@ for (const account of accounts) {
   await db.doc(`users/${user.uid}`).set(account);
 }
 
+// Codes d'invitation : un compte créé avec l'un d'eux prend tout de suite son statut.
+const invites = {
+  'REVEN-DEUR2': { role: 'reseller', label: 'Code revendeur de démonstration' },
+  'GRSSS-STE22': { role: 'wholesaler', label: 'Code grossiste de démonstration' },
+};
+for (const [code, invite] of Object.entries(invites)) {
+  await db.doc(`invites/${code}`).set({ ...invite, active: true, createdAt: Timestamp.now() });
+}
+
 await db.doc('settings/shop').set({
   marginPct: 0,
   fxIntervalMinutes: 2,
   whatsappNumber: '+971500000000',
 });
 
-// Prix saisis en AED : fournisseur, revendeur, particulier. Retail et revente conseillée en EUR.
+// Prix saisis en AED : fournisseur, grossiste (facultatif), revendeur, retail.
+// Prix boutique officiel et revente conseillée en EUR.
 const products = [
-  ['oud-royal-100', 'Maison Lune', 'Oud Royal', 100, 250, 350, 420, 135, 119],
-  ['fleur-de-minuit-50', 'Maison Lune', 'Fleur de Minuit', 50, 150, 210, 260, 85, 75],
-  ['cedre-blanc-100', 'Atelier Sillage', 'Cèdre Blanc', 100, 190, 265, 320, 105, 92],
-  ['ambre-dore-75', 'Atelier Sillage', 'Ambre Doré', 75, 310, 430, 520, 170, 149],
+  ['oud-royal-100', 'Maison Lune', 'Oud Royal', 100, 250, 300, 350, 420, 135, 119],
+  ['fleur-de-minuit-50', 'Maison Lune', 'Fleur de Minuit', 50, 150, null, 210, 260, 85, 75],
+  ['cedre-blanc-100', 'Atelier Sillage', 'Cèdre Blanc', 100, 190, 230, 265, 320, 105, 92],
+  ['ambre-dore-75', 'Atelier Sillage', 'Ambre Doré', 75, 310, 370, 430, 520, 170, 149],
 ];
 const byProduct = {};
-for (const [id, brand, name, sizeMl, supplierAed, resellerAed, individualAed, retailEur, resaleEur] of products) {
+for (const [id, brand, name, sizeMl, supplierAed, wholesalerAed, resellerAed, individualAed, retailEur, resaleEur] of products) {
   // Fiche publique : aucun montant en AED.
   await db.doc(`products/${id}`).set({ brand, name, sizeMl, active: true, retailEur });
-  byProduct[id] = { active: true, supplierAed, resellerAed, individualAed, resaleEur };
+  byProduct[id] = { active: true, supplierAed, wholesalerAed, resellerAed, individualAed, resaleEur };
 }
 // Prix saisis : un seul document, lisible par l'admin seulement.
 await db.doc('private/prices').set({ byProduct });
@@ -81,6 +92,22 @@ if (!process.argv.includes('--no-rate')) {
   await db.doc('storefront/reseller').set(
     list(Object.fromEntries(entries.map(([id, p]) => [id, { priceEur: toEur(p.resellerAed), resaleEur: p.resaleEur }]))),
   );
+  // Grossiste : son prix s'il en a un (avec le prix revendeur pour repère), sinon le prix revendeur.
+  await db.doc('storefront/wholesaler').set(
+    list(
+      Object.fromEntries(
+        entries.map(([id, p]) => [
+          id,
+          p.wholesalerAed === null
+            ? { priceEur: toEur(p.resellerAed), resaleEur: p.resaleEur }
+            : { priceEur: toEur(p.wholesalerAed), resaleEur: p.resaleEur, resellerEur: toEur(p.resellerAed) },
+        ]),
+      ),
+    ),
+  );
 }
 
-console.log(`Données de démonstration en place. Comptes : ${accounts.map((a) => a.email).join(', ')} (mot de passe ${PASSWORD}).`);
+console.log(
+  `Données de démonstration en place. Comptes : ${accounts.map((a) => a.email).join(', ')} (mot de passe ${PASSWORD}). ` +
+    `Codes d'invitation : ${Object.keys(invites).join(', ')}.`,
+);

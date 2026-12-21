@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, appliedRate, normalizeSettings } from './fx';
-import { aedToEur, formatEur, formatPct, formatRate, margin, ownerFigures, priceCart } from './pricing';
+import { aedToEur, eurToAed, formatEur, formatPct, formatRate, margin, ownerFigures, priceCart } from './pricing';
 
 describe('aedToEur', () => {
   it("arrondit toujours à l'euro supérieur", () => {
@@ -24,6 +24,31 @@ describe('aedToEur', () => {
   });
   it('suit le taux : un euro plus fort baisse le prix en euros', () => {
     expect(aedToEur(400, 4.05)!).toBeLessThan(aedToEur(400, 3.9)!);
+  });
+});
+
+describe('eurToAed', () => {
+  it("donne le montant en AED qui s'affiche au prix voulu", () => {
+    expect(eurToAed(220, 3.892838)).toBe(854); // 219,5 × 3,892838 = 854,48
+    expect(aedToEur(854, 3.892838)).toBe(220);
+  });
+  it('retombe sur le prix voulu, quel que soit le taux ou le prix', () => {
+    for (const rate of [1.02, 3.2, 3.6725, 3.854928, 3.892838, 3.9336, 4.05, 4.4]) {
+      for (let eur = 1; eur <= 2500; eur++) {
+        expect(aedToEur(eurToAed(eur, rate)!, rate)).toBe(eur);
+      }
+    }
+  });
+  it('tient le prix quand le taux bouge un peu, dans un sens ou dans l\'autre', () => {
+    const aed = eurToAed(220, 3.892838)!;
+    expect(aedToEur(aed, 3.892838 * 1.001)).toBe(220);
+    expect(aedToEur(aed, 3.892838 * 0.999)).toBe(220);
+  });
+  it('rend null sans prix entier ou sans taux', () => {
+    expect(eurToAed(219.5, 3.9)).toBeNull();
+    expect(eurToAed(0, 3.9)).toBeNull();
+    expect(eurToAed(220, 0)).toBeNull();
+    expect(eurToAed(NaN, 3.9)).toBeNull();
   });
 });
 

@@ -1,22 +1,50 @@
 # perfumestore
 
-Catalogue de parfums pour revendeurs et particuliers. Les prix sont saisis en AED
-dans l'admin ; partout ailleurs, tout s'affiche en euros, au taux EUR/AED du moment.
+Catalogue de parfums pour grossistes, revendeurs et clients retail. Les prix sont
+saisis en AED dans l'admin ; partout ailleurs, tout s'affiche en euros, au taux
+EUR/AED du moment.
 
-> **État du projet.** Cette base a été construite à partir de la seule section
-> « Devises et taux de change en direct » du cahier des charges. Tout ce qui ne
-> touche pas aux devises (comptes, mise en page, fiche produit) est un socle
-> minimal, à ajuster quand le reste du cahier des charges sera connu.
+> **État du projet.** Cette base a été construite à partir de la section
+> « Devises et taux de change en direct » du cahier des charges, puis des statuts
+> de compte et des codes d'invitation. Le reste (mise en page, fiche produit) est
+> un socle minimal, à ajuster quand le reste du cahier des charges sera connu.
+
+## Qui voit quoi
+
+| Statut | Comment on l'obtient | Ce qu'il voit |
+| --- | --- | --- |
+| Retail | rien à faire : il suffit d'ouvrir le site, sans compte | le prix retail |
+| Revendeur | un code d'invitation, saisi à la création du compte | le prix revendeur et la revente conseillée |
+| Grossiste | un code d'invitation, saisi à la création du compte | le prix grossiste, le prix revendeur et la revente conseillée |
+| Admin | un seul compte, le vôtre, réglé sur le site Firebase | tout, y compris le coût fournisseur et les marges |
+
+**Codes d'invitation.** L'admin les crée dans la rubrique « Codes d'invitation » :
+un statut (revendeur ou grossiste), un nom pour s'y retrouver, et le site donne un
+code du type `K7M2P-9XQ4T` ainsi qu'un lien à envoyer. La personne ouvre le lien
+(le code est déjà rempli) ou tape le code dans le formulaire de création de
+compte : son compte a tout de suite le bon statut. Un code sert à autant de
+comptes qu'on veut, jusqu'à ce que l'admin le désactive ou le supprime ; l'admin
+voit combien de comptes l'ont utilisé. Un compte déjà créé peut saisir un code
+plus tard, page « Mon compte ». Un code inconnu ou désactivé est refusé avant la
+création du compte.
+
+Le statut admin ne se donne ni par code ni depuis le site : les règles Firestore
+le refusent. Dans la rubrique « Comptes », l'admin peut passer un compte de retail
+à revendeur ou grossiste et inversement.
 
 ## Comment marchent les prix
 
 | Prix | Saisi en | Affiché |
 | --- | --- | --- |
 | Prix fournisseur | AED | en EUR, à l'admin seulement |
-| Prix revendeur | AED | en EUR, à l'admin et aux revendeurs |
-| Prix particulier | AED | en EUR, à tout le monde |
-| Prix retail officiel | EUR | tel quel, à tout le monde |
-| Prix de revente conseillé | EUR | tel quel, à l'admin et aux revendeurs |
+| Prix grossiste (facultatif) | AED | en EUR, à l'admin et aux grossistes |
+| Prix revendeur | AED | en EUR, à l'admin, aux revendeurs et aux grossistes |
+| Prix retail | AED | en EUR, à tout le monde |
+| Prix boutique officiel | EUR | tel quel, à tout le monde |
+| Prix de revente conseillé | EUR | tel quel, à l'admin, aux revendeurs et aux grossistes |
+
+Sans prix grossiste, un grossiste paie le prix revendeur. Avec, sa fiche montre
+aussi le prix revendeur, celui auquel il peut revendre à ses propres revendeurs.
 
 L'AED ne sert qu'à la saisie. Aucun montant en AED ne s'affiche, ni sur la
 boutique, ni dans le message de commande, ni dans le tableau de l'admin : on ne
@@ -42,10 +70,12 @@ gratuit de Firebase (Spark) suffit.
 
 La conversion est faite par le tableau de bord de l'admin, dans son navigateur.
 Les prix saisis en AED sont rangés dans un document que seul l'admin peut lire
-(`private/prices`). Le tableau de bord les convertit et publie deux listes de
-prix en euros : `storefront/public` (prix particulier, lisible par tous) et
+(`private/prices`). Le tableau de bord les convertit et publie trois listes de
+prix en euros : `storefront/public` (prix retail, lisible par tous),
 `storefront/reseller` (prix revendeur et revente conseillée, lisible par les
-revendeurs). Le navigateur d'un client ne reçoit donc jamais un montant en AED,
+revendeurs) et `storefront/wholesaler` (prix grossiste, prix revendeur et
+revente conseillée, lisible par les grossistes). Chaque compte ne lit que la
+liste de son statut. Le navigateur d'un client ne reçoit donc jamais un montant en AED,
 ni le prix fournisseur, ni la marge de sécurité, et n'appelle jamais un service
 de taux. Les règles Firestore refusent toute écriture de ces listes par un autre
 compte que l'admin, et tout champ de prix dans une fiche produit publique.
@@ -101,9 +131,15 @@ ce relevé n'a rien donné.
 
 ### Côté boutique
 
-- Chaque montant porte son libellé. Sur une fiche : « Notre prix » ou « Votre
-  prix revendeur » au-dessus du prix, le prix boutique officiel en repère et,
-  pour un revendeur, un encadré « Revente conseillée » / « Votre marge ».
+- Chaque montant porte son libellé. Sur une fiche : « Notre prix », « Votre prix
+  revendeur » ou « Votre prix grossiste » au-dessus du prix, le prix boutique
+  officiel en repère et, pour un revendeur ou un grossiste, un encadré « Revente
+  conseillée » / « Votre marge » (plus « Prix revendeur » pour un grossiste qui a
+  son propre prix).
+- Un compte connecté trouve son statut, le champ pour saisir un code
+  d'invitation et la déconnexion sur la page « Mon compte ». L'admin choisit en
+  haut du catalogue de voir la boutique comme un client retail, un revendeur ou
+  un grossiste.
 - Le panier liste les parfums avec le prix à l'unité, la quantité (boutons − et
   + ou saisie directe) et le total de la ligne. Le récapitulatif donne le total,
   la marge du revendeur, le bouton WhatsApp et la phrase « Prix indicatifs,
@@ -125,13 +161,34 @@ ce relevé n'a rien donné.
 
 Bandeau toujours visible : taux du marché et taux appliqué (« 1 € = … AED »),
 heure et source du relevé, état, bouton « Actualiser ». Tableau des produits, tout en euros et en
-direct, en trois familles de colonnes : achat (coût fournisseur), vente aux
-revendeurs et vente aux particuliers (prix et marge, en euros et en pourcentage
-du prix de vente), repères fixés en euros. Sur téléphone, chaque produit devient
-une fiche avec les mêmes montants et leurs libellés. Le formulaire d'un produit
-prend les trois prix en AED et montre à côté de chacun son équivalent en euros,
-ainsi que les deux marges, pendant la saisie. Réglages : marge de sécurité,
-intervalle de mise à jour, clé Twelve Data, numéro WhatsApp.
+direct, par familles de colonnes : achat (coût fournisseur), vente aux
+grossistes, vente aux revendeurs et vente retail (prix et marge, en euros et en
+pourcentage du prix de vente), repères fixés en euros. Sur téléphone, chaque
+produit devient une fiche avec les mêmes montants et leurs libellés. Le
+formulaire d'un produit prend les prix en AED et montre à côté de chacun son
+équivalent en euros, ainsi que les marges, pendant la saisie. Rubriques
+suivantes : codes d'invitation, comptes, réglages (marge de sécurité, intervalle
+de mise à jour, clé Twelve Data, numéro WhatsApp).
+
+**Importer une liste.** Le bouton « Importer une liste » ajoute ou met à jour
+plusieurs produits d'un coup. On colle une ligne par parfum, les colonnes
+séparées par un point-virgule (ou une tabulation, comme en copiant depuis un
+tableur) :
+
+```
+Marque ; Nom ; Contenance ; Achat ; Grossiste ; Revendeur ; Retail ; Boutique officielle ; Revente conseillée
+Maison Lune ; Oud Royal ; 100 ; 260 ; ; 90€ ; 110€ ; 135 ; 110
+```
+
+Les quatre prix (achat, grossiste, revendeur, retail) sont en AED. Écrit avec
+« € », un prix est converti en AED au taux appliqué du moment, de façon à
+s'afficher exactement à ce prix en euros ; il suit ensuite le taux comme les
+autres. La colonne grossiste peut rester vide. Les deux dernières colonnes sont
+toujours en euros. L'admin montre un aperçu en euros avant d'importer et signale
+les lignes à corriger avec leur numéro ; rien n'est enregistré tant qu'il en
+reste. Un parfum déjà au catalogue (même marque, même nom, même contenance) est
+mis à jour, pas ajouté une deuxième fois. La liste ne vit que dans Firestore :
+aucun prix fournisseur n'est dans le dépôt ni dans le code du site.
 
 Une modification de prix ou de réglage se voit tout de suite dans l'admin et
 elle est publiée aussitôt ; elle arrive sur la page d'un client à sa relecture
@@ -199,7 +256,7 @@ Une demande de fusion vers `main` lance les tests et la construction, sans mise
 en ligne.
 
 GitHub Pages n'a pas de règle de réécriture : la construction copie donc la page
-du site sous `panier.html`, `connexion.html` et `admin.html`, pour que ces
+du site sous `panier.html`, `connexion.html`, `compte.html` et `admin.html`, pour que ces
 adresses répondent quand on les ouvre directement, et sous `404.html` pour toute
 autre adresse. Une page ajoutée dans `src/App.tsx` s'ajoute aussi à cette liste,
 dans le fichier de publication.
@@ -235,8 +292,9 @@ npm run deploy
 
 **Premier admin.** Créez votre compte sur le site (page Connexion), puis, dans la
 console Firebase, ouvrez Firestore, document `users/<votre uid>`, et passez le
-champ `role` à `admin`. Les autres rôles se donnent ensuite depuis l'admin,
-rubrique Comptes.
+champ `role` à `admin`. C'est la seule façon de créer un admin. Les statuts
+revendeur et grossiste se donnent ensuite par code d'invitation, ou à la main
+dans l'admin, rubrique Comptes.
 
 **Premier taux.** Ouvrez l'admin : le tableau de bord relève le taux et publie
 les prix. Collez votre clé Twelve Data dans les Réglages pour le taux en direct.
@@ -260,7 +318,8 @@ npm run emulators
 ```
 
 Dans un deuxième terminal, les données de démonstration (comptes
-`admin@demo.test` et `revendeur@demo.test`, mot de passe `demo1234`) :
+`admin@demo.test`, `grossiste@demo.test` et `revendeur@demo.test`, mot de passe
+`demo1234` ; codes d'invitation `REVEN-DEUR2` et `GRSSS-STE22`) :
 
 ```bash
 npm run seed
@@ -289,18 +348,20 @@ npm run test:rules
 
 `npm test` couvre la conversion et l'arrondi à l'euro supérieur, les marges, le
 panier, le message WhatsApp, les listes de prix publiées (aucun montant en AED
-n'en sort), les horaires de marché, l'alerte des 30 minutes, les deux sources et
-la logique de secours. `npm run test:rules` vérifie les règles Firestore sur
-l'émulateur : seul l'admin enregistre le taux et publie les prix, seul l'admin
-lit les prix saisis en AED, la clé Twelve Data, le taux de marché et les
-réglages, un visiteur ne lit pas les prix revendeur.
+n'en sort), les statuts et les codes d'invitation, l'import d'une liste, les
+horaires de marché, l'alerte des 30 minutes, les deux sources et la logique de
+secours. `npm run test:rules` vérifie les règles Firestore sur l'émulateur :
+seul l'admin enregistre le taux et publie les prix, seul l'admin lit les prix
+saisis en AED, la clé Twelve Data, le taux de marché et les réglages ; chaque
+statut ne lit que sa liste de prix ; un compte ne prend un statut qu'avec un
+code actif qui donne ce statut, et jamais celui d'admin.
 
 ## Organisation
 
 | Dossier | Contenu |
 | --- | --- |
-| `shared/` | Calculs purs : conversion, marges, listes de prix, sources du taux, logique de relevé et de publication, horaires de marché, message WhatsApp |
-| `src/` | Le site : catalogue, panier, connexion, admin (qui relève le taux et publie les prix) |
+| `shared/` | Calculs purs : conversion, marges, listes de prix, statuts et codes d'invitation, sources du taux, logique de relevé et de publication, horaires de marché, message WhatsApp |
+| `src/` | Le site : catalogue, panier, connexion, compte, admin (qui relève le taux et publie les prix) |
 | `firestore.rules` | Qui lit et écrit quoi |
 | `scripts/` | Données de démonstration pour l'émulateur, vérification de la configuration avant mise en ligne |
 | `.github/workflows/pages.yml` | Publication du site sur GitHub Pages |
@@ -309,14 +370,16 @@ Données Firestore :
 
 | Document | Contenu | Lu par | Écrit par |
 | --- | --- | --- | --- |
-| `storefront/public` | Prix particulier en euros, taux utilisé, son heure, numéro WhatsApp | tous | l'admin |
+| `storefront/public` | Prix retail en euros, taux utilisé, son heure, numéro WhatsApp | tous | l'admin |
 | `storefront/reseller` | Prix revendeur en euros, revente conseillée | revendeurs, admin | l'admin |
-| `products/{id}` | Fiche publique : marque, nom, contenance, retail officiel en EUR | tous si visible | l'admin |
-| `private/prices` | Prix saisis en AED (fournisseur, revendeur, particulier), revente conseillée | l'admin | l'admin |
+| `storefront/wholesaler` | Prix grossiste et prix revendeur en euros, revente conseillée | grossistes, admin | l'admin |
+| `products/{id}` | Fiche publique : marque, nom, contenance, prix boutique officiel en EUR | tous si visible | l'admin |
+| `private/prices` | Prix saisis en AED (fournisseur, grossiste, revendeur, retail), revente conseillée | l'admin | l'admin |
 | `private/keys` | Clé Twelve Data | l'admin | l'admin |
 | `fx/current` | Taux de marché, source, horodatages, dernière erreur | l'admin | l'admin |
 | `settings/shop` | Marge de sécurité, intervalle, numéro WhatsApp | l'admin | l'admin |
-| `users/{uid}` | Rôle : client, revendeur ou admin | soi-même, l'admin | l'admin |
+| `invites/{code}` | Code d'invitation : statut donné, nom, actif ou non | qui connaît le code ; la liste, l'admin seul | l'admin |
+| `users/{uid}` | Statut (retail, revendeur, grossiste ou admin) et code utilisé | soi-même, l'admin | soi-même à la création et avec un code valide ; l'admin |
 
 Les prix saisis tiennent dans un seul document : le tableau de bord les suit en
 direct d'un seul tenant. La limite de taille de Firestore (1 Mo) laisse la place à

@@ -2,6 +2,7 @@ import { eurToCents, formatEur, formatPct, priceCart, type CartItemInput } from 
 import { ORDER_DISCLAIMER, buildOrderMessage, whatsappUrl } from '@shared/whatsapp';
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
+import { AudienceTag } from '../components/AudienceTag';
 import { QtyStepper } from '../components/QtyStepper';
 import { RateMention } from '../components/RateMention';
 import { useAuth } from '../data/auth';
@@ -13,24 +14,37 @@ import { useCatalogue } from '../data/useCatalogue';
 export default function Panier() {
   const { products, failed } = useCatalogue();
   const { quantities, setQty, clear } = useCart();
-  const { storefront, ready, isReseller } = useStorefront();
+  const { storefront, ready, audience } = useStorefront();
   const { name } = useAuth();
 
   const chosen = useMemo(() => (products ?? []).filter((p) => quantities[p.id] > 0), [products, quantities]);
+  // Un grossiste qui a ses propres prix sur tout son panier revend à ses revendeurs :
+  // sa marge se compte alors sur le prix revendeur. Sinon, sur la revente conseillée.
+  const viaResellers = useMemo(() => {
+    const priced = chosen.map((p) => storefront?.prices[p.id]).filter((entry) => entry !== undefined);
+    return priced.length > 0 && priced.every((entry) => entry.resellerEur !== null);
+  }, [chosen, storefront]);
   // Recalculé dès que de nouveaux prix sont publiés : nouveau taux, prix ou marge de sécurité.
   const items = useMemo<CartItemInput[]>(
     () =>
       chosen.map((p) => {
         const entry = storefront?.prices[p.id];
+        const resaleCents = viaResellers
+          ? entry?.resellerEur != null
+            ? entry.resellerEur * 100
+            : null
+          : entry?.resaleEur
+            ? eurToCents(entry.resaleEur)
+            : null;
         return {
           id: p.id,
           name: productLabel(p),
           qty: quantities[p.id],
           unitCents: entry ? entry.priceEur * 100 : null,
-          resaleCents: entry?.resaleEur ? eurToCents(entry.resaleEur) : null,
+          resaleCents,
         };
       }),
-    [chosen, quantities, storefront],
+    [chosen, quantities, storefront, viaResellers],
   );
   const cart = useMemo(() => (storefront ? priceCart(items) : null), [items, storefront]);
 
@@ -66,7 +80,7 @@ export default function Panier() {
           cart,
           rate: storefront.rate,
           asOfMs: storefront.asOfMs,
-          buyer: isReseller ? 'reseller' : 'individual',
+          buyer: audience === 'public' ? 'individual' : audience,
           buyerName: name,
         })
       : null;
@@ -76,7 +90,7 @@ export default function Panier() {
     <>
       <div className="page-head">
         <h1>Panier</h1>
-        {isReseller && <p className="tag">Tarifs revendeur</p>}
+        <AudienceTag />
       </div>
       {!storefront && <p role="alert">Le total ne peut pas être calculé pour le moment. Réessayez dans un instant.</p>}
 
@@ -113,7 +127,7 @@ export default function Panier() {
                   <p className="line-total" data-testid="line-total">
                     {formatEur(line?.totalCents ?? null)}
                   </p>
-                  {isReseller && line?.marginCents != null && (
+                  {line?.marginCents != null && (
                     <p className="line-gain">
                       Votre marge <span data-testid="line-margin">{formatEur(line.marginCents)}</span>
                     </p>
@@ -137,10 +151,10 @@ export default function Panier() {
                 {formatEur(cart?.totalCents ?? null)}
               </dd>
             </div>
-            {isReseller && cart?.resaleTotalCents != null && (
+            {cart?.resaleTotalCents != null && (
               <>
                 <div>
-                  <dt>Revente conseillée</dt>
+                  <dt>{viaResellers ? 'Revente au prix revendeur' : 'Revente conseillée'}</dt>
                   <dd>{formatEur(cart.resaleTotalCents)}</dd>
                 </div>
                 <div className="gain">

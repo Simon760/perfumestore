@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
-import { Navigate } from 'react-router-dom';
-import { useAuth } from '../data/auth';
+import { useRef, useState, type FormEvent } from 'react';
+import { Navigate, useSearchParams } from 'react-router-dom';
+import { InviteError, useAuth } from '../data/auth';
 
 const ERRORS: Record<string, string> = {
   'auth/invalid-credential': 'Adresse ou mot de passe incorrect.',
@@ -9,28 +9,43 @@ const ERRORS: Record<string, string> = {
   'auth/email-already-in-use': 'Un compte existe déjà avec cette adresse.',
   'auth/weak-password': 'Le mot de passe doit compter au moins 6 caractères.',
   'auth/invalid-email': "Cette adresse e-mail n'est pas valide.",
+  'invite/invalid': "Ce code d'invitation n'est pas valide. Vérifiez-le auprès de la boutique.",
 };
 
 export default function Connexion() {
   const { user, loading, signIn, signUp } = useAuth();
-  const [creating, setCreating] = useState(false);
+  const [params] = useSearchParams();
+  // Un lien d'invitation ouvre directement la création de compte, code déjà rempli.
+  const invited = params.get('code')?.trim() ?? '';
+  const [creating, setCreating] = useState(invited !== '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [code, setCode] = useState(invited);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const createdHere = useRef(false);
 
-  if (!loading && user) return <Navigate to="/" replace />;
+  if (!loading && user) {
+    // Un compte qui existait déjà et arrive par un lien d'invitation saisit son code sur la page du compte.
+    // Un compte créé ici a déjà reçu son statut.
+    const applyCode = invited !== '' && !createdHere.current;
+    return <Navigate to={applyCode ? `/compte?code=${encodeURIComponent(invited)}` : '/'} replace />;
+  }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setError('');
     try {
-      if (creating) await signUp(email.trim(), password, name.trim());
-      else await signIn(email.trim(), password);
+      if (creating) {
+        createdHere.current = true;
+        await signUp(email.trim(), password, name.trim(), code);
+      } else await signIn(email.trim(), password);
     } catch (err) {
-      setError(ERRORS[(err as { code?: string }).code ?? ''] ?? 'Connexion impossible. Réessayez dans un instant.');
+      const key = err instanceof InviteError ? err.code : ((err as { code?: string }).code ?? '');
+      setError(ERRORS[key] ?? 'Connexion impossible. Réessayez dans un instant.');
+      createdHere.current = false;
       setBusy(false);
     }
   };
@@ -59,6 +74,25 @@ export default function Connexion() {
           required
         />
       </label>
+      {creating && (
+        <label>
+          Code d'invitation
+          <input
+            className="code-input"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            placeholder="XXXXX-XXXXX"
+            aria-describedby="code-help"
+          />
+          <span className="muted" id="code-help">
+            Revendeur ou grossiste : saisissez le code reçu de la boutique, vos tarifs s'affichent tout de suite. Sans
+            code, laissez vide.
+          </span>
+        </label>
+      )}
       {error && <p role="alert" className="error">{error}</p>}
       <button type="submit" disabled={busy}>
         {creating ? 'Créer mon compte' : 'Me connecter'}
@@ -66,8 +100,8 @@ export default function Connexion() {
       <button type="button" className="link" onClick={() => setCreating(!creating)}>
         {creating ? "J'ai déjà un compte" : 'Créer un compte'}
       </button>
-      {creating && (
-        <p className="muted">Les tarifs revendeur s'affichent une fois votre compte validé par la boutique.</p>
+      {!creating && invited && (
+        <p className="muted">Connectez-vous : votre code d'invitation vous sera redemandé juste après.</p>
       )}
     </form>
   );

@@ -9,13 +9,13 @@ export interface OrderMessageInput {
   /** Taux réellement utilisé pour les prix (marge de sécurité comprise). */
   rate: number;
   asOfMs: number;
-  buyer: 'reseller' | 'individual';
+  buyer: 'wholesaler' | 'reseller' | 'individual';
   buyerName?: string;
   timeZone?: string;
 }
 
 export function buildOrderMessage(input: OrderMessageInput): string {
-  const who = input.buyer === 'reseller' ? 'revendeur' : 'particulier';
+  const who = { wholesaler: 'grossiste', reseller: 'revendeur', individual: 'particulier' }[input.buyer];
   const name = input.buyerName?.trim();
   const lines = input.cart.lines.map((l) =>
     l.qty === 1

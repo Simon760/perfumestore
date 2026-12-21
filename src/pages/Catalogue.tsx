@@ -1,21 +1,23 @@
 import { eurToCents, formatEur, formatPct, margin } from '@shared/pricing';
 import { useRef } from 'react';
+import { AudienceTag } from '../components/AudienceTag';
 import { RateMention } from '../components/RateMention';
 import { useCart } from '../data/cart';
 import type { Product } from '../data/products';
 import { useStorefront } from '../data/storefront';
 import { useCatalogue } from '../data/useCatalogue';
+import type { Audience } from '@shared/storefront';
 
 export default function Catalogue() {
   const { products, failed } = useCatalogue();
-  const { storefront, isReseller } = useStorefront();
+  const { storefront } = useStorefront();
   // Quand les prix sont publiés, un produit qui n'en a pas encore n'est pas proposé.
   const shown = products?.filter((p) => !storefront || p.id in storefront.prices);
   return (
     <>
       <div className="page-head">
         <h1>Catalogue</h1>
-        {isReseller && <p className="tag">Tarifs revendeur</p>}
+        <AudienceTag />
       </div>
       <RateMention />
       {failed && <p role="alert">Le catalogue n'a pas pu être chargé. Rechargez la page dans un instant.</p>}
@@ -31,14 +33,29 @@ export default function Catalogue() {
   );
 }
 
+const PRICE_LABELS: Record<Audience, string> = {
+  public: 'Notre prix',
+  reseller: 'Votre prix revendeur',
+  wholesaler: 'Votre prix grossiste',
+};
+
+/** Un prix auquel le client peut revendre, avec la marge qu'il y gagne. */
+interface Outlet {
+  id: 'reseller' | 'resale';
+  label: string;
+  cents: number;
+}
+
 function ProductCard({ product }: { product: Product }) {
-  const { storefront, isReseller } = useStorefront();
+  const { storefront, audience } = useStorefront();
   const { add, setQty, quantities } = useCart();
   const addButton = useRef<HTMLButtonElement>(null);
   const entry = storefront?.prices[product.id];
   const price = entry ? entry.priceEur * 100 : null;
-  const resale = entry?.resaleEur ? eurToCents(entry.resaleEur) : null;
-  const gain = price !== null && resale !== null ? margin(resale, price) : null;
+  // Ce que le client peut en tirer : un grossiste revend à ses revendeurs, tous deux au client final.
+  const outlets: Outlet[] = [];
+  if (entry?.resellerEur) outlets.push({ id: 'reseller', label: 'Prix revendeur', cents: entry.resellerEur * 100 });
+  if (entry?.resaleEur) outlets.push({ id: 'resale', label: 'Revente conseillée', cents: eurToCents(entry.resaleEur) });
   const inCart = quantities[product.id] ?? 0;
 
   const removeOne = () => {
@@ -57,7 +74,7 @@ function ProductCard({ product }: { product: Product }) {
 
       <dl className="price-block">
         <div className="price-main">
-          <dt>{isReseller ? 'Votre prix revendeur' : 'Notre prix'}</dt>
+          <dt>{PRICE_LABELS[audience]}</dt>
           <dd className="price" data-testid="price">
             {formatEur(price)}
           </dd>
@@ -70,22 +87,24 @@ function ProductCard({ product }: { product: Product }) {
         )}
       </dl>
 
-      {resale !== null && (
-        <dl className="resale" data-testid="resale">
-          <div>
-            <dt>Revente conseillée</dt>
-            <dd>{formatEur(resale)}</dd>
-          </div>
-          {gain && (
-            <div className="gain">
-              <dt>Votre marge</dt>
-              <dd data-testid="margin">
-                {formatEur(gain.amount)} <span>({formatPct(gain.ratio)})</span>
-              </dd>
-            </div>
-          )}
-        </dl>
-      )}
+      {price !== null &&
+        outlets.map((outlet) => {
+          const gain = margin(outlet.cents, price);
+          return (
+            <dl className="resale" data-testid={outlet.id === 'resale' ? 'resale' : 'resale-reseller'} key={outlet.id}>
+              <div>
+                <dt>{outlet.label}</dt>
+                <dd>{formatEur(outlet.cents)}</dd>
+              </div>
+              <div className="gain">
+                <dt>Votre marge</dt>
+                <dd data-testid={outlet.id === 'resale' ? 'margin' : 'margin-reseller'}>
+                  {formatEur(gain.amount)} <span>({formatPct(gain.ratio)})</span>
+                </dd>
+              </div>
+            </dl>
+          );
+        })}
 
       <div className="buy">
         {inCart > 0 && (

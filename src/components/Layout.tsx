@@ -4,7 +4,7 @@ import { useAuth } from '../data/auth';
 import { useCart } from '../data/cart';
 
 export function Layout({ children }: { children: ReactNode }) {
-  const { user, role, signOut } = useAuth();
+  const { user, role } = useAuth();
   const { count } = useCart();
   return (
     <>
@@ -20,13 +20,7 @@ export function Layout({ children }: { children: ReactNode }) {
             Panier{count > 0 && <span className="badge" aria-label={`${count} articles`}>{count}</span>}
           </NavLink>
           {role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
-          {user ? (
-            <button type="button" className="link" onClick={() => void signOut()}>
-              Déconnexion
-            </button>
-          ) : (
-            <NavLink to="/connexion">Connexion</NavLink>
-          )}
+          {user ? <NavLink to="/compte">Mon compte</NavLink> : <NavLink to="/connexion">Connexion</NavLink>}
         </nav>
       </header>
       <main>{children}</main>

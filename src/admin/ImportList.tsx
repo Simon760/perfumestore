@@ -1,0 +1,129 @@
+import { formatEur, formatRate, ownerFigures } from '@shared/pricing';
+import { useMemo, useState, type FormEvent } from 'react';
+import { usePricing } from '../data/pricing';
+import { productLabel, saveProducts, type AdminProduct } from '../data/products';
+import { IMPORT_COLUMNS, parseImport, planImport } from './importList';
+
+const EXAMPLE = 'Xerjoff ; Erba Pura ; 100 ; 440 ; ; 140€ ; 195€ ; 245 ; 195';
+
+/** Colle une liste de parfums et les enregistre d'un coup. Une liste recollée met à jour, sans doublon. */
+export function ImportList({ existing, onClose }: { existing: AdminProduct[]; onClose: () => void }) {
+  const { rate } = usePricing();
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ created: number; updated: number } | null>(null);
+
+  const parsed = useMemo(() => parseImport(text, rate), [text, rate]);
+  const plan = useMemo(() => planImport(parsed.rows, existing), [parsed, existing]);
+  const empty = text.trim() === '';
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (plan.drafts.length === 0 || parsed.issues.length > 0) return;
+    setBusy(true);
+    setError('');
+    try {
+      await saveProducts(plan.drafts);
+      setDone({ created: plan.created, updated: plan.updated });
+      setText('');
+    } catch {
+      setError("L'import a échoué, rien n'a été enregistré. Réessayez.");
+    }
+    setBusy(false);
+  };
+
+  const count = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+
+  return (
+    <form className="form product-form import-form" onSubmit={submit} aria-label="Importer une liste de produits">
+      <h3>Importer une liste</h3>
+      <p className="muted">
+        Une ligne par parfum, les colonnes séparées par un point-virgule, dans cet ordre :{' '}
+        <strong>{IMPORT_COLUMNS.join(' ; ')}</strong>. Les quatre prix se saisissent en AED ; écrits avec « € », ils
+        sont convertis au taux appliqué{rate !== null ? ` (${formatRate(rate)})` : ''} pour s'afficher exactement à
+        ce prix. Le prix grossiste peut rester vide.
+      </p>
+      <label>
+        Liste à importer
+        <textarea
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setDone(null);
+          }}
+          rows={8}
+          spellCheck={false}
+          placeholder={EXAMPLE}
+          data-testid="import-text"
+        />
+      </label>
+
+      {done && (
+        <p role="status" className="note ok" data-testid="import-done">
+          Import terminé : {count(done.created, 'produit ajouté', 'produits ajoutés')},{' '}
+          {count(done.updated, 'mis à jour', 'mis à jour')}. Les prix arrivent sur la boutique dans la minute.
+        </p>
+      )}
+
+      {!empty && parsed.issues.length > 0 && (
+        <div role="alert" className="alert" data-testid="import-issues">
+          <p>
+            {count(parsed.issues.length, 'ligne à corriger', 'lignes à corriger')} avant d'importer :
+          </p>
+          <ul>
+            {parsed.issues.map((issue) => (
+              <li key={issue.line}>
+                Ligne {issue.line} : {issue.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {!empty && parsed.rows.length > 0 && (
+        <div className="table-wrap">
+          <table className="import-preview" data-testid="import-preview">
+            <caption>
+              {count(parsed.rows.length, 'parfum reconnu', 'parfums reconnus')} : {plan.created} à ajouter,{' '}
+              {plan.updated} déjà au catalogue, mis à jour. Prix en euros, tels qu'ils s'afficheront.
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Produit</th>
+                <th scope="col" className="num">Achat</th>
+                <th scope="col" className="num">Grossiste</th>
+                <th scope="col" className="num">Revendeur</th>
+                <th scope="col" className="num">Retail</th>
+              </tr>
+            </thead>
+            <tbody>
+              {parsed.rows.map((row) => {
+                const eur = (aed: number | null) => formatEur(ownerFigures(aed, null, rate).priceEurCents);
+                return (
+                  <tr key={row.line}>
+                    <th scope="row">{productLabel(row)}</th>
+                    <td className="num" data-label="Achat">{eur(row.supplierAed)}</td>
+                    <td className="num" data-label="Grossiste">{eur(row.wholesalerAed)}</td>
+                    <td className="num" data-label="Revendeur">{eur(row.resellerAed)}</td>
+                    <td className="num" data-label="Retail">{eur(row.individualAed)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="actions">
+        <button type="submit" disabled={busy || plan.drafts.length === 0 || parsed.issues.length > 0}>
+          {plan.drafts.length > 0 ? `Importer ${count(plan.drafts.length, 'produit', 'produits')}` : 'Importer'}
+        </button>
+        <button type="button" className="link" onClick={onClose}>
+          Fermer
+        </button>
+      </div>
+    </form>
+  );
+}

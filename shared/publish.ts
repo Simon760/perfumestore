@@ -30,11 +30,18 @@ export async function publishStorefronts(store: PublishStore): Promise<Audience[
   // Sans aucun taux connu, rien à publier : la boutique indique que les prix sont indisponibles.
   if (!fx) return [];
   const written: Audience[] = [];
+  let failure: unknown = null;
   for (const audience of AUDIENCES) {
     const next = buildStorefront(audience, book, fx, settings);
     if (sameStorefront(published[audience], next)) continue;
-    await store.save(audience, next);
-    written.push(audience);
+    // Une liste refusée ne retient pas les autres : l'erreur n'est signalée qu'à la fin.
+    try {
+      await store.save(audience, next);
+      written.push(audience);
+    } catch (error) {
+      failure ??= error;
+    }
   }
+  if (failure !== null) throw failure;
   return written;
 }

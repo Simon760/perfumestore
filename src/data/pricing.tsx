@@ -19,6 +19,7 @@ import {
 } from '@shared/fxDoc';
 import { publishStorefronts } from '@shared/publish';
 import {
+  AUDIENCES,
   PRICE_BOOK_PATH,
   STOREFRONT_PATHS,
   priceBookFromDoc,
@@ -73,7 +74,7 @@ export interface Pricing {
 const PricingContext = createContext<Pricing | null>(null);
 
 type Source = 'fx' | 'settings' | 'book' | Audience | 'keys';
-const SOURCES: Source[] = ['fx', 'settings', 'book', 'public', 'reseller', 'keys'];
+const SOURCES: Source[] = ['fx', 'settings', 'book', ...AUDIENCES, 'keys'];
 
 function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
@@ -96,7 +97,7 @@ export function AdminPricingProvider({ children }: { children: ReactNode }) {
       fx: null as FxRate | null,
       settings: DEFAULT_SETTINGS,
       book: {} as PriceBook,
-      published: { public: null, reseller: null } as Record<Audience, Storefront | null>,
+      published: { public: null, reseller: null, wholesaler: null } as Record<Audience, Storefront | null>,
       apiKey: '',
     };
     const loaded = new Set<Source>();
@@ -237,12 +238,11 @@ export function AdminPricingProvider({ children }: { children: ReactNode }) {
       watch(PRICE_BOOK_PATH, 'book', (data) => {
         live.book = priceBookFromDoc(data);
       }),
-      watch(STOREFRONT_PATHS.public, 'public', (data) => {
-        live.published.public = storefrontFromDoc(data);
-      }),
-      watch(STOREFRONT_PATHS.reseller, 'reseller', (data) => {
-        live.published.reseller = storefrontFromDoc(data);
-      }),
+      ...AUDIENCES.map((audience) =>
+        watch(STOREFRONT_PATHS[audience], audience, (data) => {
+          live.published[audience] = storefrontFromDoc(data);
+        }),
+      ),
       watch(KEYS_DOC_PATH, 'keys', (data) => {
         const before = live.apiKey;
         live.apiKey = twelveDataKeyFromDoc(data);
