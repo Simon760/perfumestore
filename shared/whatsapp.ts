@@ -9,25 +9,46 @@ export interface OrderMessageInput {
   /** Taux réellement utilisé pour les prix (marge de sécurité comprise). */
   rate: number;
   asOfMs: number;
-  buyer: 'reseller' | 'individual';
+  buyer: 'wholesaler' | 'reseller' | 'individual';
   buyerName?: string;
   timeZone?: string;
+  /** Livraison estimée, si un tarif est publié pour ce colis. */
+  shipping?: OrderShipping | null;
+}
+
+export interface OrderShipping {
+  country: string;
+  /** Poids estimé du colis, au kilo supérieur. */
+  weightKg: number;
+  /** Prix en centimes ; null quand ce colis est sur devis. */
+  cents: number | null;
 }
 
 export function buildOrderMessage(input: OrderMessageInput): string {
-  const who = input.buyer === 'reseller' ? 'revendeur' : 'particulier';
+  const who = { wholesaler: 'grossiste', reseller: 'revendeur', individual: 'particulier' }[input.buyer];
   const name = input.buyerName?.trim();
   const lines = input.cart.lines.map((l) =>
     l.qty === 1
       ? `• 1 × ${l.name} : ${formatEur(l.totalCents)}`
       : `• ${l.qty} × ${l.name} : ${l.qty} × ${formatEur(l.unitCents)} = ${formatEur(l.totalCents)}`,
   );
+  const shipping = input.shipping ?? null;
+  const parcel = shipping ? `${shipping.country}, colis d'environ ${shipping.weightKg} kg` : '';
+  const totals = !shipping
+    ? [`Total : ${formatEur(input.cart.totalCents)}`]
+    : shipping.cents === null
+      ? [`Total des parfums : ${formatEur(input.cart.totalCents)}`, `Livraison (${parcel}) : sur devis`]
+      : [
+          `Total des parfums : ${formatEur(input.cart.totalCents)}`,
+          `Livraison estimée (${parcel}) : ${formatEur(shipping.cents)}`,
+          `Total avec livraison : ${formatEur(input.cart.totalCents + shipping.cents)}`,
+        ];
   const text = [
     `Bonjour, je souhaite passer commande (${who}${name ? `, ${name}` : ''}).`,
     '',
     ...lines,
     '',
-    `Total : ${formatEur(input.cart.totalCents)}`,
+    ...totals,
     '',
     `Taux EUR/AED utilisé : ${formatRate(input.rate)}, relevé le ${formatFullTimestamp(input.asOfMs, input.timeZone)}.`,
     ORDER_DISCLAIMER,

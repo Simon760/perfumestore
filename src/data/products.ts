@@ -1,6 +1,7 @@
 import {
   collection,
   deleteField,
+  type FieldValue,
   doc,
   getDocs,
   onSnapshot,
@@ -19,7 +20,7 @@ export interface Product {
   name: string;
   sizeMl: number | null;
   active: boolean;
-  /** Prix retail officiel, en EUR. */
+  /** Prix officiel de la marque, en EUR. */
   retailEur: number | null;
 }
 
@@ -27,10 +28,10 @@ export interface Product {
 export interface AdminProduct extends Product {
   /** Saisis en AED. */
   supplierAed: number | null;
+  wholesalerAed: number | null;
   resellerAed: number | null;
+  /** Prix de revente conseillé : aussi le prix du client final sur le site. */
   individualAed: number | null;
-  /** Prix de revente conseillé, en EUR. */
-  resaleEur: number | null;
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -72,9 +73,9 @@ export function watchAdminProducts(onChange: (products: AdminProduct[]) => void,
         return {
           ...card,
           supplierAed: entry?.supplierAed ?? null,
+          wholesalerAed: entry?.wholesalerAed ?? null,
           resellerAed: entry?.resellerAed ?? null,
           individualAed: entry?.individualAed ?? null,
-          resaleEur: entry?.resaleEur ?? null,
         };
       }),
     );
@@ -103,26 +104,48 @@ export function watchAdminProducts(onChange: (products: AdminProduct[]) => void,
 
 export type ProductDraft = Omit<AdminProduct, 'id'> & { id?: string };
 
+/** Fiche publique d'un produit : aucun montant en AED n'y figure. */
+const cardOf = (draft: ProductDraft) => ({
+  brand: draft.brand.trim(),
+  name: draft.name.trim(),
+  sizeMl: draft.sizeMl,
+  active: draft.active,
+  retailEur: draft.retailEur,
+});
+
+const entryOf = (draft: ProductDraft): PriceEntry => ({
+  active: draft.active,
+  supplierAed: draft.supplierAed,
+  wholesalerAed: draft.wholesalerAed,
+  resellerAed: draft.resellerAed,
+  individualAed: draft.individualAed,
+});
+
 /** Enregistre la fiche publique et, à part, les prix saisis que seul l'admin peut lire. */
 export async function saveProduct(draft: ProductDraft): Promise<void> {
-  const ref = draft.id ? doc(db, 'products', draft.id) : doc(collection(db, 'products'));
-  const entry: PriceEntry = {
-    active: draft.active,
-    supplierAed: draft.supplierAed,
-    resellerAed: draft.resellerAed,
-    individualAed: draft.individualAed,
-    resaleEur: draft.resaleEur,
-  };
-  const batch = writeBatch(db);
-  batch.set(ref, {
-    brand: draft.brand.trim(),
-    name: draft.name.trim(),
-    sizeMl: draft.sizeMl,
-    active: draft.active,
-    retailEur: draft.retailEur,
-  });
-  batch.set(doc(db, PRICE_BOOK_PATH), { [PRICE_BOOK_FIELD]: { [ref.id]: entry } }, { merge: true });
-  await batch.commit();
+  await saveProducts([draft]);
+}
+
+/** Une écriture groupée Firestore compte 500 opérations au plus. */
+const BATCH_PRODUCTS = 400;
+
+/**
+ * Enregistre plusieurs produits d'un coup : un produit avec identifiant est mis à jour, les autres sont créés.
+ * Les prix de chaque lot partent dans la même écriture que ses fiches.
+ */
+export async function saveProducts(drafts: ProductDraft[]): Promise<void> {
+  for (let start = 0; start < drafts.length; start += BATCH_PRODUCTS) {
+    const batch = writeBatch(db);
+    const entries: Record<string, PriceEntry & { resaleEur: FieldValue }> = {};
+    for (const draft of drafts.slice(start, start + BATCH_PRODUCTS)) {
+      const ref = draft.id ? doc(db, 'products', draft.id) : doc(collection(db, 'products'));
+      batch.set(ref, cardOf(draft));
+      // L'ancien champ « revente conseillée en euros » n'existe plus : le prix conseillé est le prix public.
+      entries[ref.id] = { ...entryOf(draft), resaleEur: deleteField() };
+    }
+    batch.set(doc(db, PRICE_BOOK_PATH), { [PRICE_BOOK_FIELD]: entries }, { merge: true });
+    await batch.commit();
+  }
 }
 
 export async function deleteProduct(id: string): Promise<void> {

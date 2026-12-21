@@ -5,6 +5,7 @@
  */
 import { doc, getDocFromServer } from 'firebase/firestore';
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { audienceOf } from '@shared/roles';
 import { STOREFRONT_PATHS, sameStorefront, storefrontFromDoc, type Audience, type Storefront } from '@shared/storefront';
 import { db } from '../firebase';
 import { useAuth } from './auth';
@@ -17,8 +18,10 @@ export interface StorefrontState {
   /** Vrai dès la première lecture terminée, qu'elle ait trouvé des prix ou non. */
   ready: boolean;
   nowMs: number;
-  /** Vrai pour un revendeur (ou l'admin) : ses prix sont les prix revendeur. */
-  isReseller: boolean;
+  /** Liste de prix affichée : celle du statut du compte ; retail sans compte. */
+  audience: Audience;
+  /** L'admin peut regarder la boutique comme la voit chaque statut ; null pour tous les autres. */
+  setPreview: ((audience: Audience) => void) | null;
 }
 
 const StorefrontContext = createContext<StorefrontState | null>(null);
@@ -30,7 +33,8 @@ interface Loaded {
 
 export function StorefrontProvider({ paused, children }: { paused: boolean; children: ReactNode }) {
   const { role, loading } = useAuth();
-  const audience: Audience = role === 'reseller' || role === 'admin' ? 'reseller' : 'public';
+  const [preview, setPreview] = useState<Audience>(() => audienceOf('admin'));
+  const audience: Audience = role === 'admin' ? preview : audienceOf(role);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const lastRefresh = useRef(0);
@@ -79,9 +83,10 @@ export function StorefrontProvider({ paused, children }: { paused: boolean; chil
       storefront: current?.storefront ?? null,
       ready: current !== null,
       nowMs,
-      isReseller: audience === 'reseller',
+      audience,
+      setPreview: role === 'admin' ? setPreview : null,
     };
-  }, [loaded, audience, nowMs]);
+  }, [loaded, audience, nowMs, role]);
 
   return <StorefrontContext.Provider value={value}>{children}</StorefrontContext.Provider>;
 }

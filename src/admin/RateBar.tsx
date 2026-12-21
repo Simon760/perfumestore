@@ -6,7 +6,7 @@ import { usePricing } from '../data/pricing';
 
 /** Bandeau du taux courant, toujours visible en haut de l'admin. */
 export function RateBar() {
-  const { fx, settings, rate, ready, nowMs, sync, publishFailed, refreshNow } = usePricing();
+  const { fx, settings, rate, ready, nowMs, sync, publishFailed, accessRefused, refreshNow } = usePricing();
 
   if (!ready) return <div className="ratebar" aria-busy="true">Lecture du taux…</div>;
   // État du relevé en cours, pour les essais automatiques.
@@ -110,9 +110,15 @@ export function RateBar() {
           {fx.primaryError ? ` Twelve Data n'a pas servi : ${fx.primaryError.replace(/\.$/, '')}.` : ''}
         </p>
       )}
-      {publishFailed && (
+      {publishFailed && !accessRefused && (
         <p className="alert" role="alert" data-testid="publish-error">
           Les prix en euros n'ont pas pu être publiés sur la boutique. Vérifiez la connexion de cet appareil.
+        </p>
+      )}
+      {accessRefused && (
+        <p className="alert" role="alert" data-testid="rules-error">
+          La base de données refuse une partie des prix : ses règles de sécurité ne sont pas à jour. Collez les
+          nouvelles règles Firestore sur le site Firebase, puis rechargez cette page.
         </p>
       )}
     </div>

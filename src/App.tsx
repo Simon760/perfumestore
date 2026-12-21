@@ -5,6 +5,7 @@ import { AuthProvider } from './data/auth';
 import { CartProvider } from './data/cart';
 import { StorefrontProvider } from './data/storefront';
 import Catalogue from './pages/Catalogue';
+import Compte from './pages/Compte';
 import Connexion from './pages/Connexion';
 import Panier from './pages/Panier';
 
@@ -21,6 +22,7 @@ function Shell() {
             <Route path="/" element={<Catalogue />} />
             <Route path="/panier" element={<Panier />} />
             <Route path="/connexion" element={<Connexion />} />
+            <Route path="/compte" element={<Compte />} />
             <Route path="/admin" element={<Admin />} />
             <Route path="*" element={<p>Page introuvable.</p>} />
           </Routes>

@@ -47,7 +47,7 @@ jobs:
       # son fichier (/panier est servi par panier.html) et 404.html rattrape le reste.
       # Une page ajoutée dans src/App.tsx s'ajoute aussi ici.
       - name: Liens directs
-        run: for page in panier connexion admin 404; do cp dist/index.html "dist/$page.html"; done
+        run: for page in panier connexion compte admin 404; do cp dist/index.html "dist/$page.html"; done
 
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
