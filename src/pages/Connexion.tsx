@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { InviteError, useAuth } from '../data/auth';
+import { hasPendingDrop } from '../data/drop';
 
 const ERRORS: Record<string, string> = {
   'auth/invalid-credential': 'Adresse ou mot de passe incorrect.',
@@ -13,7 +14,7 @@ const ERRORS: Record<string, string> = {
 };
 
 export default function Connexion() {
-  const { user, loading, signIn, signUp } = useAuth();
+  const { user, role, loading, signIn, signUp } = useAuth();
   const [params] = useSearchParams();
   // Un lien d'invitation ouvre directement la création de compte, code déjà rempli.
   const invited = params.get('code')?.trim() ?? '';
@@ -30,7 +31,9 @@ export default function Connexion() {
     // Un compte qui existait déjà et arrive par un lien d'invitation saisit son code sur la page du compte.
     // Un compte créé ici a déjà reçu son statut.
     const applyCode = invited !== '' && !createdHere.current;
-    return <Navigate to={applyCode ? `/compte?code=${encodeURIComponent(invited)}` : '/'} replace />;
+    // Un lien d'import ouvert sans être connecté reprend sa route vers l'administration.
+    const home = role === 'admin' && hasPendingDrop() ? '/admin' : '/';
+    return <Navigate to={applyCode ? `/compte?code=${encodeURIComponent(invited)}` : home} replace />;
   }
 
   const submit = async (event: FormEvent) => {

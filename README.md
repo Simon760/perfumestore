@@ -245,6 +245,30 @@ tarifs finaux, publiés avec les listes de prix. Comme pour les prix, ces chiffr
 ne sont ni dans le dépôt ni dans le code du site. Les pays de chaque zone sont
 dans `shared/shipping.ts`.
 
+**Lien d'import.** Pour éviter le copier-coller, surtout sur un téléphone, une
+liste de parfums ou une grille de livraison peut arriver par un lien. On le
+fabrique à partir d'un fichier texte au format ci-dessus :
+
+```
+node scripts/lien-import.mjs --site https://<compte>.github.io/<dépôt>/ --liste liste.txt
+node scripts/lien-import.mjs --site https://<compte>.github.io/<dépôt>/ --livraison grille.txt
+```
+
+Le script affiche une adresse du type `…/admin#liste=…` (les deux options
+peuvent se combiner dans un seul lien). L'admin l'ouvre : l'écran « Importer une
+liste » ou la grille de livraison est déjà rempli, avec le résumé et le bouton en
+haut. **Rien n'est enregistré sans ce bouton** : le lien ne fait que remplir
+l'écran, comme un collage. S'il n'est pas connecté, l'admin passe par la page de
+connexion et retrouve sa liste ensuite ; un compte qui n'est pas admin ne voit
+rien.
+
+La liste voyage dans la fin de l'adresse, après « # ». Le navigateur n'envoie
+jamais cette partie au serveur, et le site la retire de la barre d'adresse dès
+l'ouverture : la liste ne quitte pas le navigateur de l'admin. Les fichiers de
+prix restent hors du dépôt ; seul le lien, remis à l'admin, les porte. Le lien
+n'est pas un secret d'accès, mais il contient les prix : il se donne à l'admin
+et à personne d'autre.
+
 Dans le panier, le client choisit son pays. Le poids du colis est estimé d'après
 les contenances (environ 500 g pour un flacon de 100 ml, emballage compris, plus
 150 g de carton) et arrondi au kilo supérieur ; la livraison s'affiche donc
@@ -428,10 +452,10 @@ code actif qui donne ce statut, et jamais celui d'admin.
 
 | Dossier | Contenu |
 | --- | --- |
-| `shared/` | Calculs purs : conversion, marges et écarts, listes de prix, livraison, statuts et codes d'invitation, sources du taux, logique de relevé et de publication, horaires de marché, message WhatsApp |
+| `shared/` | Calculs purs : conversion, marges et écarts, listes de prix, livraison, statuts et codes d'invitation, sources du taux, logique de relevé et de publication, horaires de marché, message WhatsApp, lien d'import |
 | `src/` | Le site : catalogue, panier, connexion, compte, admin (qui relève le taux et publie les prix) |
 | `firestore.rules` | Qui lit et écrit quoi |
-| `scripts/` | Données de démonstration pour l'émulateur, vérification de la configuration avant mise en ligne |
+| `scripts/` | Données de démonstration pour l'émulateur, vérification de la configuration avant mise en ligne, fabrication d'un lien d'import |
 | `.github/workflows/pages.yml` | Publication du site sur GitHub Pages |
 
 Données Firestore :

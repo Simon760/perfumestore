@@ -12,6 +12,7 @@ import {
 import { usePricing } from '../data/pricing';
 import { deleteProduct, productLabel, saveProduct, watchAdminProducts, type AdminProduct } from '../data/products';
 import { amountText, parseAmount } from './amounts';
+import { useDrop } from '../data/drop';
 import { ImportList } from './ImportList';
 import { salePriceAed, salePriceText } from './salePrice';
 
@@ -65,8 +66,14 @@ export function ProductsAdmin() {
   const [loadError, setLoadError] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [importing, setImporting] = useState(false);
+  const linked = useDrop('liste');
 
   useEffect(() => watchAdminProducts(setProducts, () => setLoadError(true)), []);
+
+  // Une liste arrivée par lien ouvre l'import, déjà rempli.
+  useEffect(() => {
+    if (linked.text !== null) setImporting(true);
+  }, [linked.text]);
 
   return (
     <section aria-labelledby="produits">
@@ -81,7 +88,26 @@ export function ProductsAdmin() {
           </button>
         </div>
       </div>
-      {importing && products && <ImportList existing={products} onClose={() => setImporting(false)} />}
+      {linked.unreadable && (
+        <p role="alert" className="alert" data-testid="import-link-unreadable">
+          Ce lien d'import est illisible ou incomplet : rien n'a été rempli. Demandez-en un nouveau, ou collez la
+          liste à la main avec « Importer une liste ».{' '}
+          <button type="button" className="link" onClick={linked.clear}>
+            Fermer
+          </button>
+        </p>
+      )}
+      {importing && products && (
+        <ImportList
+          existing={products}
+          linked={linked.text}
+          onLinkUsed={linked.clear}
+          onClose={() => {
+            setImporting(false);
+            linked.clear();
+          }}
+        />
+      )}
       {draft && <ProductForm key={draft.id ?? 'new'} initial={draft} onClose={() => setDraft(null)} />}
       {loadError && <p role="alert">Les produits n'ont pas pu être chargés.</p>}
       {products?.length === 0 && <p>Aucun produit. Ajoutez le premier.</p>}
