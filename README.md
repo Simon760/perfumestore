@@ -1,8 +1,7 @@
 # perfumestore
 
 Catalogue de parfums pour grossistes, revendeurs et clients retail. Les prix sont
-saisis en AED dans l'admin ; partout ailleurs, tout s'affiche en euros, au taux
-EUR/AED du moment.
+enregistrés en AED et s'affichent partout en euros, au taux EUR/AED du moment.
 
 > **État du projet.** Cette base a été construite à partir de la section
 > « Devises et taux de change en direct » du cahier des charges, puis des statuts
@@ -38,13 +37,20 @@ le refusent. Dans la rubrique « Comptes », l'admin peut passer un compte de re
 
 ## Comment marchent les prix
 
-| Prix | Saisi en | Affiché |
-| --- | --- | --- |
-| Prix fournisseur | AED | en EUR, à l'admin seulement |
-| Prix grossiste (facultatif) | AED | en EUR, à l'admin et aux grossistes |
-| Prix revendeur | AED | en EUR, à l'admin, aux revendeurs et aux grossistes |
-| Prix de revente conseillé | AED | en EUR, à tout le monde : c'est « Notre prix » pour un client sans compte |
-| Prix officiel de la marque | EUR | tel quel, à tout le monde |
+| Prix | Saisi en | Enregistré en | Affiché |
+| --- | --- | --- | --- |
+| Prix fournisseur | AED | AED | en EUR, à l'admin seulement |
+| Prix grossiste (facultatif) | EUR | AED | en EUR, à l'admin et aux grossistes |
+| Prix revendeur | EUR | AED | en EUR, à l'admin, aux revendeurs et aux grossistes |
+| Prix de revente conseillé | EUR | AED | en EUR, à tout le monde : c'est « Notre prix » pour un client sans compte |
+| Prix officiel de la marque | EUR | EUR | tel quel, à tout le monde |
+
+Dans la fiche d'un produit, l'admin tape ses prix de vente en euros entiers. Le
+site les convertit en AED au taux appliqué du moment, de façon que le prix
+s'affiche exactement au montant tapé, puis les laisse suivre le taux comme le
+reste : si le taux bouge, un prix affiché peut bouger de quelques euros. Un prix
+que l'on ne modifie pas garde son montant en AED au dirham près. Sans taux
+disponible, les prix de vente ne se modifient pas ; le reste de la fiche, si.
 
 Le prix de revente conseillé est celui que le site affiche au client final : un
 revendeur qui le pratique vend au même prix que la boutique. À côté, le prix
@@ -64,9 +70,9 @@ marge du revendeur            = prix de revente conseillé − prix revendeur
 Sans prix grossiste, un grossiste paie le prix revendeur. Avec, sa fiche montre
 aussi le prix revendeur, celui auquel il peut revendre à ses propres revendeurs.
 
-L'AED ne sert qu'à la saisie. Aucun montant en AED ne s'affiche, ni sur la
-boutique, ni dans le message de commande, ni dans le tableau de l'admin : on ne
-le retrouve que dans les champs du formulaire « Modifier ». Aucun montant en
+Aucun montant en AED ne s'affiche, ni sur la boutique, ni dans le message de
+commande, ni dans le tableau de l'admin : le seul que l'on voit est le prix
+fournisseur, dans son champ du formulaire « Modifier ». Aucun montant en
 dollars nulle part.
 
 ```
@@ -87,7 +93,7 @@ données et gérer les comptes. Il n'y a aucune fonction côté serveur : le pla
 gratuit de Firebase (Spark) suffit.
 
 La conversion est faite par le tableau de bord de l'admin, dans son navigateur.
-Les prix saisis en AED sont rangés dans un document que seul l'admin peut lire
+Les prix enregistrés en AED sont rangés dans un document que seul l'admin peut lire
 (`private/prices`). Le tableau de bord les convertit et publie trois listes de
 prix en euros : `storefront/public` (prix de revente conseillé, lisible par tous),
 `storefront/reseller` (prix revendeur et revente conseillée, lisible par les
@@ -189,9 +195,9 @@ direct, par familles de colonnes : achat (coût fournisseur), vente à un
 grossiste, vente à un revendeur (pour chacune : le prix, votre marge, la marge
 du client), vente directe (prix de revente conseillé, votre marge) et repère
 (prix officiel, écart du prix conseillé). Sur téléphone, chaque produit devient
-une fiche, une ligne par façon de vendre. Le formulaire d'un produit prend les
-prix en AED et montre à côté de chacun son équivalent en euros, ainsi que « Qui
-gagne quoi », pendant la saisie. Rubriques suivantes : livraison, réglages (marge
+une fiche, une ligne par façon de vendre. Le formulaire d'un produit prend le
+prix fournisseur en AED, avec son équivalent en euros à côté, et les prix de
+vente directement en euros ; « Qui gagne quoi » se recalcule pendant la saisie. Rubriques suivantes : livraison, réglages (marge
 de sécurité, intervalle de mise à jour, clé Twelve Data, numéro WhatsApp), codes
 d'invitation, comptes.
 
@@ -414,7 +420,7 @@ n'en sort), les statuts et les codes d'invitation, l'import d'une liste, les
 horaires de marché, l'alerte des 30 minutes, les deux sources et la logique de
 secours. `npm run test:rules` vérifie les règles Firestore sur l'émulateur :
 seul l'admin enregistre le taux et publie les prix, seul l'admin lit les prix
-saisis en AED, la clé Twelve Data, le taux de marché et les réglages ; chaque
+enregistrés en AED, la clé Twelve Data, le taux de marché et les réglages ; chaque
 statut ne lit que sa liste de prix ; un compte ne prend un statut qu'avec un
 code actif qui donne ce statut, et jamais celui d'admin.
 
@@ -436,7 +442,7 @@ Données Firestore :
 | `storefront/reseller` | Prix revendeur en euros, revente conseillée, tarifs de livraison | revendeurs, admin | l'admin |
 | `storefront/wholesaler` | Prix grossiste et prix revendeur en euros, revente conseillée, tarifs de livraison | grossistes, admin | l'admin |
 | `products/{id}` | Fiche publique : marque, nom, contenance, prix officiel en EUR | tous si visible | l'admin |
-| `private/prices` | Prix saisis en AED (fournisseur, grossiste, revendeur, revente conseillée) | l'admin | l'admin |
+| `private/prices` | Prix enregistrés en AED (fournisseur, grossiste, revendeur, revente conseillée) | l'admin | l'admin |
 | `private/shipping` | Grille du transporteur et marge sur la livraison | l'admin | l'admin |
 | `private/keys` | Clé Twelve Data | l'admin | l'admin |
 | `fx/current` | Taux de marché, source, horodatages, dernière erreur | l'admin | l'admin |

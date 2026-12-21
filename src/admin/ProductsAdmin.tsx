@@ -13,6 +13,10 @@ import { usePricing } from '../data/pricing';
 import { deleteProduct, productLabel, saveProduct, watchAdminProducts, type AdminProduct } from '../data/products';
 import { amountText, parseAmount } from './amounts';
 import { ImportList } from './ImportList';
+import { salePriceAed, salePriceText } from './salePrice';
+
+/** Les trois prix de vente : saisis en euros dans la fiche, enregistrés en AED. */
+type SaleKey = 'wholesalerAed' | 'resellerAed' | 'individualAed';
 
 interface Draft {
   id?: string;
@@ -21,9 +25,10 @@ interface Draft {
   sizeMl: string;
   active: boolean;
   supplierAed: string;
-  wholesalerAed: string;
-  resellerAed: string;
-  individualAed: string;
+  /** Montants enregistrés ; ce que l'admin tape en euros vit dans le formulaire. */
+  wholesalerAed: number | null;
+  resellerAed: number | null;
+  individualAed: number | null;
   retailEur: string;
 }
 
@@ -33,9 +38,9 @@ const EMPTY: Draft = {
   sizeMl: '',
   active: true,
   supplierAed: '',
-  wholesalerAed: '',
-  resellerAed: '',
-  individualAed: '',
+  wholesalerAed: null,
+  resellerAed: null,
+  individualAed: null,
   retailEur: '',
 };
 
@@ -47,9 +52,9 @@ function toDraft(p: AdminProduct): Draft {
     sizeMl: amountText(p.sizeMl),
     active: p.active,
     supplierAed: amountText(p.supplierAed),
-    wholesalerAed: amountText(p.wholesalerAed),
-    resellerAed: amountText(p.resellerAed),
-    individualAed: amountText(p.individualAed),
+    wholesalerAed: p.wholesalerAed,
+    resellerAed: p.resellerAed,
+    individualAed: p.individualAed,
     retailEur: amountText(p.retailEur),
   };
 }
@@ -187,8 +192,8 @@ export function ProductsAdmin() {
               compte. L'écart le compare au prix officiel de la marque.
             </li>
             <li>
-              Les montants en AED ne servent qu'à la saisie : ouvrez « Modifier » pour les retrouver. Une
-              modification arrive sur la boutique dans la minute.
+              Dans « Modifier », seul le prix fournisseur se saisit en AED ; vos prix de vente se saisissent en
+              euros. Une modification arrive sur la boutique dans la minute.
             </li>
           </ul>
         </>
@@ -240,14 +245,22 @@ function MarginCell({
 function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void }) {
   const { rate } = usePricing();
   const [draft, setDraft] = useState(initial);
+  // Ce que l'admin a tapé en euros dans un prix de vente ; absent tant que le champ n'est pas touché.
+  const [typed, setTyped] = useState<Partial<Record<SaleKey, string>>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
   const supplier = parseAmount(draft.supplierAed);
-  const wholesalerPrice = parseAmount(draft.wholesalerAed);
-  const resellerPrice = parseAmount(draft.resellerAed);
-  const resalePrice = parseAmount(draft.individualAed);
+  const sale = {
+    wholesalerAed: salePriceAed(typed.wholesalerAed, initial.wholesalerAed, rate),
+    resellerAed: salePriceAed(typed.resellerAed, initial.resellerAed, rate),
+    individualAed: salePriceAed(typed.individualAed, initial.individualAed, rate),
+  };
+  const aedOf = (key: SaleKey) => (sale[key].ok ? sale[key].aed : null);
+  const wholesalerPrice = aedOf('wholesalerAed');
+  const resellerPrice = aedOf('resellerAed');
+  const resalePrice = aedOf('individualAed');
   const ladder = priceLadder(
     {
       supplierAed: supplier,
@@ -261,11 +274,20 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (supplier === null || resellerPrice === null || resalePrice === null) {
-      setError('Renseignez les trois prix en AED : fournisseur, revendeur et revente conseillée.');
+    const prices = Object.values(sale);
+    if (prices.some((price) => !price.ok && price.reason === 'invalid')) {
+      setError('Un prix de vente est mal saisi : écrivez un nombre entier d’euros, sans centimes.');
       return;
     }
-    const optional = [draft.sizeMl, draft.wholesalerAed, draft.retailEur];
+    if (rate === null && (prices.some((price) => !price.ok) || resellerPrice === null || resalePrice === null)) {
+      setError('Le taux n’est pas disponible pour l’instant : un prix en euros ne peut pas être enregistré. Réessayez dans un instant.');
+      return;
+    }
+    if (supplier === null || resellerPrice === null || resalePrice === null) {
+      setError('Renseignez le prix fournisseur, le prix revendeur et le prix de revente conseillé.');
+      return;
+    }
+    const optional = [draft.sizeMl, draft.retailEur];
     if (optional.some((text) => text.trim() !== '' && parseAmount(text) === null)) {
       setError('Un montant est mal saisi. Utilisez des chiffres, avec une virgule pour les décimales.');
       return;
@@ -304,28 +326,27 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
     }
   };
 
-  const aedField = (
-    label: string,
-    key: 'supplierAed' | 'wholesalerAed' | 'resellerAed' | 'individualAed',
-    eurCents: number | null,
-    shownTo: string,
-    required = true,
-  ) => (
-    <div className="price-row">
+  /** Un prix de vente, saisi en euros entiers. Sans taux, il ne peut être ni montré ni converti. */
+  const eurField = (label: string, key: SaleKey, shownTo: string, required = true) => (
+    <div className="price-row sale">
       <label>
         <span>
           {label}
-          <span className="sr-only">, saisi en AED</span>
+          <span className="sr-only">, saisi en euros</span>
         </span>
         <span className="with-unit">
-          <input inputMode="decimal" value={draft[key]} onChange={(e) => set({ [key]: e.target.value })} required={required} />
-          <span className="unit" aria-hidden="true">AED</span>
+          <input
+            inputMode="numeric"
+            value={typed[key] ?? salePriceText(initial[key], rate)}
+            onChange={(e) => setTyped((t) => ({ ...t, [key]: e.target.value }))}
+            required={required && rate !== null}
+            disabled={rate === null}
+            data-testid={`sale-${key}`}
+          />
+          <span className="unit" aria-hidden="true">€</span>
         </span>
       </label>
       <p className="converted">
-        <span data-testid={`preview-${key}`}>
-          soit <strong>{formatEur(eurCents)}</strong>
-        </span>
         <span className="muted">{shownTo}</span>
       </p>
     </div>
@@ -374,27 +395,52 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
       </fieldset>
 
       <fieldset>
-        <legend>Vos prix, saisis en AED</legend>
+        <legend>Vos prix</legend>
         <p className="muted">
-          Vous saisissez en AED ; le site n'affiche que l'équivalent en euros, au taux appliqué
-          {rate !== null ? ` (${formatRate(rate)})` : ''}, arrondi à l'euro supérieur.
+          Le prix fournisseur se saisit en AED, vos prix de vente en euros. Ils restent indexés sur le taux
+          EUR/AED{rate !== null ? ` (taux appliqué ${formatRate(rate)})` : ''} : si le taux bouge, un prix affiché
+          peut bouger de quelques euros.
         </p>
+        {rate === null && (
+          <p className="note" role="status" data-testid="sale-no-rate">
+            Le taux n'est pas disponible pour l'instant : les prix de vente ne peuvent pas être modifiés. Le reste de
+            la fiche peut l'être.
+          </p>
+        )}
         <div className="price-rows">
-          {aedField('Prix fournisseur', 'supplierAed', ladder.costCents, 'votre coût, vu par vous seul')}
-          {aedField(
+          <div className="price-row">
+            <label>
+              <span>
+                Prix fournisseur
+                <span className="sr-only">, saisi en AED</span>
+              </span>
+              <span className="with-unit">
+                <input
+                  inputMode="decimal"
+                  value={draft.supplierAed}
+                  onChange={(e) => set({ supplierAed: e.target.value })}
+                  required
+                />
+                <span className="unit" aria-hidden="true">AED</span>
+              </span>
+            </label>
+            <p className="converted">
+              <span data-testid="preview-supplierAed">
+                soit <strong>{formatEur(ladder.costCents)}</strong>
+              </span>
+              <span className="muted">votre coût, vu par vous seul</span>
+            </p>
+          </div>
+          {eurField(
             'Prix grossiste (facultatif)',
             'wholesalerAed',
-            ladder.hasWholesalerPrice ? ladder.wholesalerCents : null,
-            wholesalerPrice === null ? 'vide : les grossistes paient le prix revendeur' : 'affiché aux grossistes',
+            wholesalerPrice === null && sale.wholesalerAed.ok
+              ? 'vide : les grossistes paient le prix revendeur'
+              : 'affiché aux grossistes',
             false,
           )}
-          {aedField('Prix revendeur', 'resellerAed', ladder.resellerCents, 'affiché aux revendeurs')}
-          {aedField(
-            'Prix de revente conseillé',
-            'individualAed',
-            ladder.resaleCents,
-            'affiché aux clients, sans compte',
-          )}
+          {eurField('Prix revendeur', 'resellerAed', 'affiché aux revendeurs')}
+          {eurField('Prix de revente conseillé', 'individualAed', 'affiché aux clients, sans compte')}
         </div>
       </fieldset>
 

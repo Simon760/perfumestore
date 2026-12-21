@@ -1176,6 +1176,17 @@ tr.inactive .card-brand {
   background: var(--bg);
 }
 
+/* Prix de vente : le montant en euros est ce que l'on règle, il se lit d'abord. */
+.price-row.sale input {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.with-unit input:disabled {
+  background: var(--note-bg);
+  color: var(--muted);
+}
+
 .converted {
   display: flex;
   flex-wrap: wrap;
