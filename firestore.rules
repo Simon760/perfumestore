@@ -11,34 +11,43 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
     }
 
+    // Quatre statuts : admin (le propriétaire, lui seul), wholesaler (grossiste),
+    // reseller (revendeur) et customer (retail, le client final).
     function isAdmin() {
       return signedIn() && role() == 'admin';
     }
 
-    function isReseller() {
-      return signedIn() && role() in ['reseller', 'admin'];
+    function hasRole(roles) {
+      return signedIn() && role() in roles;
     }
 
     // Il n'y a pas de serveur : c'est le tableau de bord de l'admin qui relève le
     // taux et publie les prix en euros. Personne d'autre ne peut écrire ici.
 
     // Prix en euros de la boutique, déjà convertis. Aucun montant en AED.
+    // Une liste par statut : chacun ne lit que la sienne.
     match /storefront/public {
       allow read: if true;
       allow create, update: if isAdmin() && isStorefront();
     }
     match /storefront/reseller {
-      allow read: if isReseller();
+      allow read: if hasRole(['reseller', 'admin']);
+      allow create, update: if isAdmin() && isStorefront();
+    }
+    match /storefront/wholesaler {
+      allow read: if hasRole(['wholesaler', 'admin']);
       allow create, update: if isAdmin() && isStorefront();
     }
 
     // Liste fermée des champs : rien d'autre qu'une liste de prix en euros ne s'y glisse.
     function isStorefront() {
-      return request.resource.data.keys().hasOnly(['rate', 'asOf', 'sourceLabel', 'whatsappNumber', 'prices', 'publishedAt'])
+      return request.resource.data.keys().hasOnly(['rate', 'asOf', 'sourceLabel', 'whatsappNumber', 'prices', 'shipping', 'publishedAt'])
         && request.resource.data.rate is number
         && request.resource.data.rate > 0
         && request.resource.data.asOf is timestamp
-        && request.resource.data.prices is map;
+        && request.resource.data.prices is map
+        // Tarifs de livraison, marge comprise : facultatifs.
+        && (!('shipping' in request.resource.data) || request.resource.data.shipping is map);
     }
 
     // Taux EUR/AED de marché et état de sa mise à jour : admin seulement.
@@ -46,8 +55,9 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
-    // Prix saisis en AED (fournisseur, revendeur, particulier) dans private/prices,
-    // clé Twelve Data dans private/keys : admin seulement.
+    // Prix saisis en AED (fournisseur, grossiste, revendeur, revente conseillée) dans private/prices,
+    // clé Twelve Data dans private/keys, grille du transporteur et marge sur la livraison dans
+    // private/shipping : admin seulement.
     match /private/{document} {
       allow read, write: if isAdmin();
     }
@@ -72,14 +82,49 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Comptes : chacun lit le sien et le crée comme simple client ; seul l'admin change un rôle.
+    // Codes d'invitation. L'identifiant du document est le code lui-même, tiré au
+    // hasard : on peut lire un code que l'on connaît, jamais en obtenir la liste.
+    match /invites/{code} {
+      allow get: if true;
+      allow list, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['role', 'label', 'active', 'createdAt'])
+        && request.resource.data.role in ['reseller', 'wholesaler']
+        && request.resource.data.label is string
+        && request.resource.data.active is bool;
+    }
+
+    // Vrai si ce code, encore actif, donne bien ce statut.
+    function inviteGives(code, wanted) {
+      return code is string
+        && exists(/databases/$(database)/documents/invites/$(code))
+        && get(/databases/$(database)/documents/invites/$(code)).data.active == true
+        && get(/databases/$(database)/documents/invites/$(code)).data.role == wanted;
+    }
+
+    // Comptes. Sans code, un compte naît retail ; avec un code d'invitation valide,
+    // il prend tout de suite le statut du code : revendeur ou grossiste.
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow create: if signedIn()
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['email', 'name', 'role'])
-        && request.resource.data.role == 'customer';
-      allow update, delete: if isAdmin();
+        && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'invite'])
+        && (
+          (request.resource.data.role == 'customer' && !('invite' in request.resource.data))
+          || (request.resource.data.role in ['reseller', 'wholesaler']
+              && inviteGives(request.resource.data.invite, request.resource.data.role))
+        );
+      // L'admin change le statut d'un compte, sans pouvoir nommer un autre admin :
+      // ce statut ne se donne que depuis le site Firebase.
+      // Un compte retail ou revendeur saisit un code après coup : seuls son statut et son code changent.
+      allow update: if (isAdmin() && (request.resource.data.role != 'admin' || resource.data.role == 'admin'))
+        || (signedIn()
+            && request.auth.uid == uid
+            && resource.data.role in ['customer', 'reseller']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'invite'])
+            && request.resource.data.role in ['reseller', 'wholesaler']
+            && inviteGives(request.resource.data.invite, request.resource.data.role));
+      allow delete: if isAdmin();
     }
   }
 }

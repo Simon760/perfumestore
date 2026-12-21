@@ -1,8 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { eurToCents, formatEur, formatPct, formatRate, ownerFigures, type OwnerFigures } from '@shared/pricing';
+import {
+  formatDeltaEur,
+  formatDeltaPct,
+  formatEur,
+  formatPct,
+  formatRate,
+  priceLadder,
+  type Gap,
+  type Margin,
+} from '@shared/pricing';
 import { usePricing } from '../data/pricing';
 import { deleteProduct, productLabel, saveProduct, watchAdminProducts, type AdminProduct } from '../data/products';
 import { amountText, parseAmount } from './amounts';
+import { ImportList } from './ImportList';
 
 interface Draft {
   id?: string;
@@ -11,10 +21,10 @@ interface Draft {
   sizeMl: string;
   active: boolean;
   supplierAed: string;
+  wholesalerAed: string;
   resellerAed: string;
   individualAed: string;
   retailEur: string;
-  resaleEur: string;
 }
 
 const EMPTY: Draft = {
@@ -23,10 +33,10 @@ const EMPTY: Draft = {
   sizeMl: '',
   active: true,
   supplierAed: '',
+  wholesalerAed: '',
   resellerAed: '',
   individualAed: '',
   retailEur: '',
-  resaleEur: '',
 };
 
 function toDraft(p: AdminProduct): Draft {
@@ -37,10 +47,10 @@ function toDraft(p: AdminProduct): Draft {
     sizeMl: amountText(p.sizeMl),
     active: p.active,
     supplierAed: amountText(p.supplierAed),
+    wholesalerAed: amountText(p.wholesalerAed),
     resellerAed: amountText(p.resellerAed),
     individualAed: amountText(p.individualAed),
     retailEur: amountText(p.retailEur),
-    resaleEur: amountText(p.resaleEur),
   };
 }
 
@@ -49,6 +59,7 @@ export function ProductsAdmin() {
   const [products, setProducts] = useState<AdminProduct[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => watchAdminProducts(setProducts, () => setLoadError(true)), []);
 
@@ -56,10 +67,16 @@ export function ProductsAdmin() {
     <section aria-labelledby="produits">
       <div className="section-head">
         <h2 id="produits">Produits et prix</h2>
-        <button type="button" onClick={() => setDraft(EMPTY)}>
-          Ajouter un produit
-        </button>
+        <div className="actions">
+          <button type="button" className="secondary" onClick={() => setImporting(true)} disabled={products === null}>
+            Importer une liste
+          </button>
+          <button type="button" onClick={() => setDraft(EMPTY)}>
+            Ajouter un produit
+          </button>
+        </div>
       </div>
+      {importing && products && <ImportList existing={products} onClose={() => setImporting(false)} />}
       {draft && <ProductForm key={draft.id ?? 'new'} initial={draft} onClose={() => setDraft(null)} />}
       {loadError && <p role="alert">Les produits n'ont pas pu être chargés.</p>}
       {products?.length === 0 && <p>Aucun produit. Ajoutez le premier.</p>}
@@ -75,27 +92,31 @@ export function ProductsAdmin() {
                 <tr className="groups">
                   <td />
                   <th scope="colgroup" className="group">Achat</th>
-                  <th scope="colgroup" colSpan={2} className="group">Vente aux revendeurs</th>
-                  <th scope="colgroup" colSpan={2} className="group">Vente aux particuliers</th>
-                  <th scope="colgroup" colSpan={2} className="group">Repères, fixés en euros</th>
+                  <th scope="colgroup" colSpan={3} className="group">Vente à un grossiste</th>
+                  <th scope="colgroup" colSpan={3} className="group">Vente à un revendeur</th>
+                  <th scope="colgroup" colSpan={2} className="group">Vente directe</th>
+                  <th scope="colgroup" colSpan={2} className="group">Repère</th>
                   <td />
                 </tr>
                 <tr>
                   <th scope="col">Produit</th>
-                  <th scope="col" className="num group">Coût fournisseur</th>
-                  <th scope="col" className="num group">Prix</th>
+                  <th scope="col" className="num group">Votre coût</th>
+                  <th scope="col" className="num group">Prix grossiste</th>
                   <th scope="col" className="num">Votre marge</th>
-                  <th scope="col" className="num group">Prix</th>
+                  <th scope="col" className="num">Sa marge</th>
+                  <th scope="col" className="num group">Prix revendeur</th>
                   <th scope="col" className="num">Votre marge</th>
-                  <th scope="col" className="num group">Retail officiel</th>
-                  <th scope="col" className="num">Revente conseillée</th>
+                  <th scope="col" className="num">Sa marge</th>
+                  <th scope="col" className="num group">Revente conseillée</th>
+                  <th scope="col" className="num">Votre marge</th>
+                  <th scope="col" className="num group">Prix officiel</th>
+                  <th scope="col" className="num">Écart du prix conseillé</th>
                   <th scope="col"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
                 {products.map((p) => {
-                  const reseller = ownerFigures(p.resellerAed, p.supplierAed, rate);
-                  const individual = ownerFigures(p.individualAed, p.supplierAed, rate);
+                  const ladder = priceLadder({ ...p, officialEur: p.retailEur }, rate);
                   return (
                     <tr key={p.id} data-testid="admin-row" className={p.active ? undefined : 'inactive'}>
                       <th scope="row">
@@ -106,22 +127,34 @@ export function ProductsAdmin() {
                         </span>
                         {!p.active && <span className="hidden-badge">masqué sur le site</span>}
                       </th>
-                      <td className="num group cost" data-label="Coût fournisseur">
-                        {formatEur(individual.costEurCents)}
+                      <td className="num group cost c-cost" data-label="Votre coût" data-testid="cell-cost">
+                        {formatEur(ladder.costCents)}
                       </td>
-                      <td className="num group sale" data-label="Prix revendeur">
-                        {formatEur(reseller.priceEurCents)}
+                      <td
+                        className={ladder.hasWholesalerPrice ? 'num group sale c-wprice' : 'num group sale same c-wprice'}
+                        data-label="Prix grossiste"
+                        data-testid="cell-wholesaler"
+                        title={ladder.hasWholesalerPrice ? undefined : 'Pas de prix grossiste : le prix revendeur s’applique'}
+                      >
+                        {formatEur(ladder.wholesalerCents)}
+                        {!ladder.hasWholesalerPrice && ladder.wholesalerCents !== null && <small> prix revendeur</small>}
                       </td>
-                      <MarginCell figures={reseller} label="Marge revendeur" />
-                      <td className="num group sale" data-label="Prix particulier">
-                        {formatEur(individual.priceEurCents)}
+                      <MarginCell margin={ladder.ownerOnWholesaler} label="Votre marge" area="c-wgain" testid="cell-wholesaler-margin" />
+                      <MarginCell margin={ladder.wholesalerMargin} label="Marge du grossiste" area="c-wtheir" testid="cell-wholesaler-theirs" theirs />
+                      <td className="num group sale c-rprice" data-label="Prix revendeur" data-testid="cell-reseller">
+                        {formatEur(ladder.resellerCents)}
                       </td>
-                      <MarginCell figures={individual} label="Marge particulier" />
-                      <td className="num group" data-label="Retail officiel">
-                        {p.retailEur === null ? '—' : formatEur(eurToCents(p.retailEur))}
+                      <MarginCell margin={ladder.ownerOnReseller} label="Votre marge" area="c-rgain" testid="cell-reseller-margin" />
+                      <MarginCell margin={ladder.resellerMargin} label="Marge du revendeur" area="c-rtheir" testid="cell-reseller-theirs" theirs />
+                      <td className="num group sale c-dprice" data-label="Revente conseillée" data-testid="cell-resale">
+                        {formatEur(ladder.resaleCents)}
                       </td>
-                      <td className="num" data-label="Revente conseillée">
-                        {p.resaleEur === null ? '—' : formatEur(eurToCents(p.resaleEur))}
+                      <MarginCell margin={ladder.ownerDirect} label="Votre marge" area="c-dgain" testid="cell-resale-margin" />
+                      <td className="num group c-official" data-label="Prix officiel" data-testid="cell-official">
+                        {formatEur(ladder.officialCents)}
+                      </td>
+                      <td className="num c-gap" data-label="Écart du prix conseillé" data-testid="cell-gap">
+                        <GapText gap={ladder.resaleGap} />
                       </td>
                       <td className="row-action">
                         <button
@@ -141,10 +174,18 @@ export function ProductsAdmin() {
           </div>
           <ul className="legend">
             <li>
-              <strong>Votre marge</strong> = prix de vente − coût fournisseur. Le pourcentage est sa part dans le
-              prix de vente.
+              <strong>Votre marge</strong> = prix de vente − votre coût fournisseur. Le pourcentage est sa part dans
+              le prix de vente.
             </li>
-            <li>Les prix de vente sont exactement ceux que voit le client.</li>
+            <li>
+              <strong>Sa marge</strong> (marge du revendeur, marge du grossiste) : ce que gagne votre client en
+              revendant. Un revendeur revend au prix de revente conseillé ; un grossiste revend à ses revendeurs, au
+              prix revendeur.
+            </li>
+            <li>
+              <strong>Prix de revente conseillé</strong> : c'est aussi le prix affiché sur le site aux clients sans
+              compte. L'écart le compare au prix officiel de la marque.
+            </li>
             <li>
               Les montants en AED ne servent qu'à la saisie : ouvrez « Modifier » pour les retrouver. Une
               modification arrive sur la boutique dans la minute.
@@ -156,17 +197,42 @@ export function ProductsAdmin() {
   );
 }
 
-function MarginCell({ figures, label }: { figures: OwnerFigures; label: string }) {
-  const negative = figures.marginEurCents !== null && figures.marginEurCents < 0;
+function MarginText({ margin }: { margin: Margin | null }) {
+  if (margin === null) return <>—</>;
   return (
-    <td className="num" data-label={label}>
-      {figures.marginEurCents === null ? (
-        '—'
-      ) : (
-        <span className={negative ? 'margin-pill negative' : 'margin-pill'}>
-          {formatEur(figures.marginEurCents)} <small>{formatPct(figures.marginRatio)}</small>
-        </span>
-      )}
+    <span className={margin.amount < 0 ? 'margin-pill negative' : 'margin-pill'}>
+      {formatEur(margin.amount)} <small>{formatPct(margin.ratio)}</small>
+    </span>
+  );
+}
+
+/** Écart avec le prix officiel : « −50 € (−14 %) ». */
+function GapText({ gap }: { gap: Gap | null }) {
+  if (gap === null) return <>—</>;
+  return (
+    <span className={gap.amount > 0 ? 'gap-text above' : 'gap-text'}>
+      {formatDeltaEur(gap.amount)} <small>({formatDeltaPct(gap.ratio)})</small>
+    </span>
+  );
+}
+
+function MarginCell({
+  margin,
+  label,
+  area,
+  testid,
+  theirs = false,
+}: {
+  margin: Margin | null;
+  label: string;
+  area: string;
+  testid: string;
+  /** La marge du client, pas celle de l'admin. */
+  theirs?: boolean;
+}) {
+  return (
+    <td className={`num ${area}${theirs ? ' theirs' : ''}`} data-label={label} data-testid={testid}>
+      <MarginText margin={margin} />
     </td>
   );
 }
@@ -179,18 +245,27 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
   const supplier = parseAmount(draft.supplierAed);
+  const wholesalerPrice = parseAmount(draft.wholesalerAed);
   const resellerPrice = parseAmount(draft.resellerAed);
-  const individualPrice = parseAmount(draft.individualAed);
-  const reseller = ownerFigures(resellerPrice, supplier, rate);
-  const individual = ownerFigures(individualPrice, supplier, rate);
+  const resalePrice = parseAmount(draft.individualAed);
+  const ladder = priceLadder(
+    {
+      supplierAed: supplier,
+      wholesalerAed: wholesalerPrice,
+      resellerAed: resellerPrice,
+      individualAed: resalePrice,
+      officialEur: parseAmount(draft.retailEur),
+    },
+    rate,
+  );
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (supplier === null || resellerPrice === null || individualPrice === null) {
-      setError('Renseignez les trois prix en AED : fournisseur, revendeur et particulier.');
+    if (supplier === null || resellerPrice === null || resalePrice === null) {
+      setError('Renseignez les trois prix en AED : fournisseur, revendeur et revente conseillée.');
       return;
     }
-    const optional = [draft.sizeMl, draft.retailEur, draft.resaleEur];
+    const optional = [draft.sizeMl, draft.wholesalerAed, draft.retailEur];
     if (optional.some((text) => text.trim() !== '' && parseAmount(text) === null)) {
       setError('Un montant est mal saisi. Utilisez des chiffres, avec une virgule pour les décimales.');
       return;
@@ -205,10 +280,10 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
         sizeMl: parseAmount(draft.sizeMl),
         active: draft.active,
         supplierAed: supplier,
+        wholesalerAed: wholesalerPrice,
         resellerAed: resellerPrice,
-        individualAed: individualPrice,
+        individualAed: resalePrice,
         retailEur: parseAmount(draft.retailEur),
-        resaleEur: parseAmount(draft.resaleEur),
       });
       onClose();
     } catch {
@@ -231,9 +306,10 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
 
   const aedField = (
     label: string,
-    key: 'supplierAed' | 'resellerAed' | 'individualAed',
+    key: 'supplierAed' | 'wholesalerAed' | 'resellerAed' | 'individualAed',
     eurCents: number | null,
     shownTo: string,
+    required = true,
   ) => (
     <div className="price-row">
       <label>
@@ -242,7 +318,7 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
           <span className="sr-only">, saisi en AED</span>
         </span>
         <span className="with-unit">
-          <input inputMode="decimal" value={draft[key]} onChange={(e) => set({ [key]: e.target.value })} required />
+          <input inputMode="decimal" value={draft[key]} onChange={(e) => set({ [key]: e.target.value })} required={required} />
           <span className="unit" aria-hidden="true">AED</span>
         </span>
       </label>
@@ -255,26 +331,21 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
     </div>
   );
 
-  const eurField = (label: string, key: 'retailEur' | 'resaleEur', help: string) => (
-    <label>
-      {label}
-      <span className="with-unit">
-        <input inputMode="decimal" value={draft[key]} onChange={(e) => set({ [key]: e.target.value })} />
-        <span className="unit" aria-hidden="true">€</span>
-      </span>
-      <span className="muted">{help}</span>
-    </label>
+  /** Une ligne « qui gagne quoi » : la marge de l'admin, puis celle de son client s'il y en a une. */
+  const tile = (testid: string, label: string, mine: Margin | null, theirs?: { label: string; margin: Margin | null }) => (
+    <p className={mine !== null && mine.amount < 0 ? 'margin-tile negative' : 'margin-tile'} data-testid={testid}>
+      <span className="tile-label">{label}</span>{' '}
+      <span>
+        Votre marge <strong>{formatEur(mine?.amount ?? null)}</strong> ({formatPct(mine?.ratio ?? null)})
+      </span>{' '}
+      {theirs && (
+        <span className="theirs">
+          {theirs.label} <strong>{formatEur(theirs.margin?.amount ?? null)}</strong> (
+          {formatPct(theirs.margin?.ratio ?? null)})
+        </span>
+      )}
+    </p>
   );
-
-  const marginTile = (label: string, figures: OwnerFigures) => {
-    const negative = figures.marginEurCents !== null && figures.marginEurCents < 0;
-    return (
-      <p className={negative ? 'margin-tile negative' : 'margin-tile'}>
-        <span className="tile-label">{label}</span>{' '}
-        <strong>{formatEur(figures.marginEurCents)}</strong> <span>({formatPct(figures.marginRatio)})</span>
-      </p>
-    );
-  };
 
   return (
     <form className="form product-form" onSubmit={submit} aria-label={draft.id ? 'Modifier le produit' : 'Nouveau produit'}>
@@ -309,21 +380,59 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
           {rate !== null ? ` (${formatRate(rate)})` : ''}, arrondi à l'euro supérieur.
         </p>
         <div className="price-rows">
-          {aedField('Prix fournisseur', 'supplierAed', individual.costEurCents, 'votre coût, vu par vous seul')}
-          {aedField('Prix revendeur', 'resellerAed', reseller.priceEurCents, 'affiché aux revendeurs')}
-          {aedField('Prix particulier', 'individualAed', individual.priceEurCents, 'affiché aux particuliers')}
-        </div>
-        <div className="margin-tiles" data-testid="form-margins">
-          {marginTile('Marge revendeur', reseller)}
-          {marginTile('Marge particulier', individual)}
+          {aedField('Prix fournisseur', 'supplierAed', ladder.costCents, 'votre coût, vu par vous seul')}
+          {aedField(
+            'Prix grossiste (facultatif)',
+            'wholesalerAed',
+            ladder.hasWholesalerPrice ? ladder.wholesalerCents : null,
+            wholesalerPrice === null ? 'vide : les grossistes paient le prix revendeur' : 'affiché aux grossistes',
+            false,
+          )}
+          {aedField('Prix revendeur', 'resellerAed', ladder.resellerCents, 'affiché aux revendeurs')}
+          {aedField(
+            'Prix de revente conseillé',
+            'individualAed',
+            ladder.resaleCents,
+            'affiché aux clients, sans compte',
+          )}
         </div>
       </fieldset>
 
       <fieldset>
-        <legend>Repères, fixés en euros</legend>
+        <legend>Repère, fixé en euros</legend>
         <div className="fields">
-          {eurField('Prix retail officiel (EUR)', 'retailEur', 'Le prix en boutique, affiché à côté du vôtre.')}
-          {eurField('Prix de revente conseillé (EUR)', 'resaleEur', 'Montré aux revendeurs, avec leur marge.')}
+          <label>
+            Prix officiel (EUR)
+            <span className="with-unit">
+              <input inputMode="decimal" value={draft.retailEur} onChange={(e) => set({ retailEur: e.target.value })} />
+              <span className="unit" aria-hidden="true">€</span>
+            </span>
+            <span className="muted">Le prix public de la marque, affiché à côté du prix de revente conseillé.</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Qui gagne quoi</legend>
+        <div className="margin-tiles" data-testid="form-margins">
+          {tile('tile-direct', 'Vente directe, au prix conseillé', ladder.ownerDirect)}
+          {tile('tile-reseller', 'Vente à un revendeur', ladder.ownerOnReseller, {
+            label: 'Sa marge',
+            margin: ladder.resellerMargin,
+          })}
+          {ladder.hasWholesalerPrice &&
+            tile('tile-wholesaler', 'Vente à un grossiste', ladder.ownerOnWholesaler, {
+              label: 'Sa marge',
+              margin: ladder.wholesalerMargin,
+            })}
+          {ladder.resaleGap && (
+            <p className="margin-tile neutral" data-testid="tile-gap">
+              <span className="tile-label">Prix conseillé, par rapport au prix officiel</span>{' '}
+              <span>
+                <strong>{formatDeltaEur(ladder.resaleGap.amount)}</strong> ({formatDeltaPct(ladder.resaleGap.ratio)})
+              </span>
+            </p>
+          )}
         </div>
       </fieldset>
 

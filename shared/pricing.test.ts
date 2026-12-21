@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, appliedRate, normalizeSettings } from './fx';
-import { aedToEur, formatEur, formatPct, formatRate, margin, ownerFigures, priceCart } from './pricing';
+import {
+  aedToEur,
+  eurToAed,
+  formatDeltaEur,
+  formatDeltaPct,
+  formatEur,
+  formatPct,
+  formatRate,
+  gap,
+  margin,
+  ownerFigures,
+  priceCart,
+  priceLadder,
+} from './pricing';
 
 describe('aedToEur', () => {
   it("arrondit toujours à l'euro supérieur", () => {
@@ -24,6 +37,31 @@ describe('aedToEur', () => {
   });
   it('suit le taux : un euro plus fort baisse le prix en euros', () => {
     expect(aedToEur(400, 4.05)!).toBeLessThan(aedToEur(400, 3.9)!);
+  });
+});
+
+describe('eurToAed', () => {
+  it("donne le montant en AED qui s'affiche au prix voulu", () => {
+    expect(eurToAed(220, 3.892838)).toBe(854); // 219,5 × 3,892838 = 854,48
+    expect(aedToEur(854, 3.892838)).toBe(220);
+  });
+  it('retombe sur le prix voulu, quel que soit le taux ou le prix', () => {
+    for (const rate of [1.02, 3.2, 3.6725, 3.854928, 3.892838, 3.9336, 4.05, 4.4]) {
+      for (let eur = 1; eur <= 2500; eur++) {
+        expect(aedToEur(eurToAed(eur, rate)!, rate)).toBe(eur);
+      }
+    }
+  });
+  it('tient le prix quand le taux bouge un peu, dans un sens ou dans l\'autre', () => {
+    const aed = eurToAed(220, 3.892838)!;
+    expect(aedToEur(aed, 3.892838 * 1.001)).toBe(220);
+    expect(aedToEur(aed, 3.892838 * 0.999)).toBe(220);
+  });
+  it('rend null sans prix entier ou sans taux', () => {
+    expect(eurToAed(219.5, 3.9)).toBeNull();
+    expect(eurToAed(0, 3.9)).toBeNull();
+    expect(eurToAed(220, 0)).toBeNull();
+    expect(eurToAed(NaN, 3.9)).toBeNull();
   });
 });
 
@@ -129,5 +167,72 @@ describe('ownerFigures', () => {
     const f = ownerFigures(350, null, 3.9336);
     expect(f.priceEurCents).toBe(8900);
     expect(f.marginEurCents).toBeNull();
+  });
+});
+
+describe('gap', () => {
+  it("mesure l'écart avec un prix de repère", () => {
+    expect(gap(31500, 36500)).toEqual({ amount: -5000, ratio: -5000 / 36500 });
+    expect(gap(25200, 31500).ratio).toBeCloseTo(-0.2, 10);
+    expect(gap(100, 0)).toEqual({ amount: 100, ratio: null });
+  });
+  it("s'écrit toujours avec son signe", () => {
+    expect(formatDeltaPct(-5000 / 36500)).toBe('−14\u00a0%');
+    expect(formatDeltaPct(-0.2)).toBe('−20\u00a0%');
+    expect(formatDeltaPct(0.034)).toBe('+3\u00a0%');
+    expect(formatDeltaPct(0.001)).toBe('0\u00a0%');
+    expect(formatDeltaPct(null)).toBe('—');
+    expect(formatDeltaEur(-5000)).toBe('−50\u00a0€');
+    expect(formatDeltaEur(500)).toBe('+5\u00a0€');
+    expect(formatDeltaEur(0)).toBe('0\u00a0€');
+    expect(formatDeltaEur(null)).toBe('—');
+  });
+});
+
+describe('priceLadder', () => {
+  const prices = { supplierAed: 250, wholesalerAed: 300, resellerAed: 350, individualAed: 420, officialEur: 129 };
+  it('donne tous les prix affichés et qui gagne quoi entre deux', () => {
+    const l = priceLadder(prices, 3.9336);
+    // 250 → 64 € ; 300 → 77 € ; 350 → 89 € ; 420 → 107 €
+    expect([l.costCents, l.wholesalerCents, l.resellerCents, l.resaleCents, l.officialCents]).toEqual([
+      6400, 7700, 8900, 10700, 12900,
+    ]);
+    expect(l.hasWholesalerPrice).toBe(true);
+    // L'admin : sur un grossiste, sur un revendeur, en vente directe.
+    expect(l.ownerOnWholesaler).toEqual({ amount: 1300, ratio: 1300 / 7700 });
+    expect(l.ownerOnReseller).toEqual({ amount: 2500, ratio: 2500 / 8900 });
+    expect(l.ownerDirect).toEqual({ amount: 4300, ratio: 4300 / 10700 });
+    // Ses clients : le grossiste revend au prix revendeur, le revendeur au prix conseillé.
+    expect(l.wholesalerMargin).toEqual({ amount: 1200, ratio: 1200 / 8900 });
+    expect(l.resellerMargin).toEqual({ amount: 1800, ratio: 1800 / 10700 });
+    // Par rapport au prix officiel.
+    expect(l.resaleGap).toEqual({ amount: -2200, ratio: -2200 / 12900 });
+    expect(l.resellerGap).toEqual({ amount: -4000, ratio: -4000 / 12900 });
+  });
+  it('sans prix grossiste, le grossiste paie le prix revendeur et ne gagne rien à lui revendre', () => {
+    const l = priceLadder({ ...prices, wholesalerAed: null }, 3.9336);
+    expect(l.hasWholesalerPrice).toBe(false);
+    expect(l.wholesalerCents).toBe(8900);
+    expect(l.ownerOnWholesaler).toEqual(l.ownerOnReseller);
+    expect(l.wholesalerMargin).toBeNull();
+  });
+  it('sans prix officiel, pas d\'écart ; sans taux, rien', () => {
+    const l = priceLadder({ ...prices, officialEur: null }, 3.9336);
+    expect([l.officialCents, l.resaleGap, l.resellerGap]).toEqual([null, null, null]);
+    expect(l.ownerDirect).not.toBeNull();
+    const none = priceLadder(prices, null);
+    expect([none.costCents, none.resaleCents, none.ownerDirect, none.resellerMargin, none.resaleGap]).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(none.officialCents).toBe(12900);
+  });
+  it('suit le taux', () => {
+    const l = priceLadder(prices, 4.05);
+    // 420 / 4,05 = 103,70 → 104 € ; 350 / 4,05 = 86,42 → 87 €
+    expect([l.resaleCents, l.resellerCents, l.resellerMargin?.amount]).toEqual([10400, 8700, 1700]);
   });
 });

@@ -3,6 +3,7 @@ import { Accounts } from '../admin/Accounts';
 import { ProductsAdmin } from '../admin/ProductsAdmin';
 import { RateBar } from '../admin/RateBar';
 import { SettingsForm } from '../admin/SettingsForm';
+import { ShippingAdmin } from '../admin/ShippingAdmin';
 import { useAuth } from '../data/auth';
 import { AdminPricingProvider } from '../data/pricing';
 
@@ -17,6 +18,7 @@ export default function Admin() {
         <RateBar />
         <h1>Tableau de bord</h1>
         <ProductsAdmin />
+        <ShippingAdmin />
         <SettingsForm />
         <Accounts />
       </div>
