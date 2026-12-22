@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   formatDeltaEur,
   formatDeltaPct,
@@ -15,6 +15,7 @@ import { amountText, parseAmount } from './amounts';
 import { useDrop } from '../data/drop';
 import { ImportList } from './ImportList';
 import { salePriceAed, salePriceText } from './salePrice';
+import { scrollBelowRateBar } from './scroll';
 
 /** Les trois prix de vente : saisis en euros dans la fiche, enregistrés en AED. */
 type SaleKey = 'wholesalerAed' | 'resellerAed' | 'individualAed';
@@ -65,8 +66,33 @@ export function ProductsAdmin() {
   const [products, setProducts] = useState<AdminProduct[] | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
+  // La fiche s'ouvre en haut de la liste : chaque appui sur « Modifier » l'amène à l'écran, même déjà ouverte.
+  const [shown, setShown] = useState(0);
+  // À la fermeture, on revient sur le parfum qu'on modifiait.
+  const [backTo, setBackTo] = useState<string | null>(null);
+  const rows = useRef(new Map<string, HTMLTableRowElement>());
   const [importing, setImporting] = useState(false);
   const linked = useDrop('liste');
+
+  const open = (next: Draft) => {
+    setDraft(next);
+    setShown((count) => count + 1);
+  };
+  const close = () => {
+    setBackTo(draft?.id ?? null);
+    setDraft(null);
+  };
+
+  // Après le rendu : la fiche a disparu, la liste a repris sa place.
+  useEffect(() => {
+    if (backTo === null) return;
+    const row = rows.current.get(backTo);
+    if (row) {
+      scrollBelowRateBar(row);
+      row.querySelector<HTMLButtonElement>('.row-action button')?.focus({ preventScroll: true });
+    }
+    setBackTo(null);
+  }, [backTo]);
 
   useEffect(() => watchAdminProducts(setProducts, () => setLoadError(true)), []);
 
@@ -83,7 +109,7 @@ export function ProductsAdmin() {
           <button type="button" className="secondary" onClick={() => setImporting(true)} disabled={products === null}>
             Importer une liste
           </button>
-          <button type="button" onClick={() => setDraft(EMPTY)}>
+          <button type="button" onClick={() => open(EMPTY)}>
             Ajouter un produit
           </button>
         </div>
@@ -108,7 +134,7 @@ export function ProductsAdmin() {
           }}
         />
       )}
-      {draft && <ProductForm key={draft.id ?? 'new'} initial={draft} onClose={() => setDraft(null)} />}
+      {draft && <ProductForm key={draft.id ?? 'new'} initial={draft} shown={shown} onClose={close} />}
       {loadError && <p role="alert">Les produits n'ont pas pu être chargés.</p>}
       {products?.length === 0 && <p>Aucun produit. Ajoutez le premier.</p>}
       {products && products.length > 0 && (
@@ -149,7 +175,15 @@ export function ProductsAdmin() {
                 {products.map((p) => {
                   const ladder = priceLadder({ ...p, officialEur: p.retailEur }, rate);
                   return (
-                    <tr key={p.id} data-testid="admin-row" className={p.active ? undefined : 'inactive'}>
+                    <tr
+                      key={p.id}
+                      ref={(row) => {
+                        if (row) rows.current.set(p.id, row);
+                        else rows.current.delete(p.id);
+                      }}
+                      data-testid="admin-row"
+                      className={p.active ? undefined : 'inactive'}
+                    >
                       <th scope="row">
                         <span className="card-brand">{p.brand}</span>
                         <span className="product-name">
@@ -192,7 +226,7 @@ export function ProductsAdmin() {
                           type="button"
                           className="link"
                           aria-label={`Modifier ${productLabel(p)}`}
-                          onClick={() => setDraft(toDraft(p))}
+                          onClick={() => open(toDraft(p))}
                         >
                           Modifier
                         </button>
@@ -268,14 +302,31 @@ function MarginCell({
   );
 }
 
-function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void }) {
+function ProductForm({
+  initial,
+  shown,
+  onClose,
+}: {
+  initial: Draft;
+  /** Change à chaque demande d'ouverture : la fiche revient alors à l'écran. */
+  shown: number;
+  onClose: () => void;
+}) {
   const { rate } = usePricing();
+  const form = useRef<HTMLFormElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   const [draft, setDraft] = useState(initial);
   // Ce que l'admin a tapé en euros dans un prix de vente ; absent tant que le champ n'est pas touché.
   const [typed, setTyped] = useState<Partial<Record<SaleKey, string>>>({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+
+  // La fiche vit au-dessus de la liste : sans cela, « Modifier » sur un parfum plus bas l'ouvrait hors de l'écran.
+  useEffect(() => {
+    scrollBelowRateBar(form.current);
+    title.current?.focus({ preventScroll: true });
+  }, [shown]);
 
   const supplier = parseAmount(draft.supplierAed);
   const sale = {
@@ -395,8 +446,15 @@ function ProductForm({ initial, onClose }: { initial: Draft; onClose: () => void
   );
 
   return (
-    <form className="form product-form" onSubmit={submit} aria-label={draft.id ? 'Modifier le produit' : 'Nouveau produit'}>
-      <h3>{initial.id ? `Modifier ${initial.name}` : 'Nouveau produit'}</h3>
+    <form
+      ref={form}
+      className="form product-form"
+      onSubmit={submit}
+      aria-label={draft.id ? 'Modifier le produit' : 'Nouveau produit'}
+    >
+      <h3 ref={title} tabIndex={-1}>
+        {initial.id ? `Modifier ${initial.name}` : 'Nouveau produit'}
+      </h3>
 
       <fieldset>
         <legend>Le parfum</legend>
